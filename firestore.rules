@@ -1,0 +1,319 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net — Default Deny Everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]*$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidDomainId(domainId) {
+      return domainId in [
+        'shopping_kitchen',
+        'finance',
+        'family_home',
+        'calendar_health',
+        'memories_feed',
+        'activity'
+      ];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isFamilyMember(familyId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/families/$(familyId))
+        && exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+    }
+
+    function isFamilyOwner(familyId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/families/$(familyId))
+        && get(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid;
+    }
+
+    // 3. Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'familyId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'familyId', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isValidOptionalId(data.familyId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyWorkspace(data, familyId) {
+      return data.keys().hasAll(['familyId', 'name', 'ownerId', 'inviteCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['familyId', 'name', 'ownerId', 'inviteCode', 'createdAt', 'updatedAt'])
+        && data.familyId == familyId
+        && isValidId(data.familyId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidId(data.ownerId)
+        && isValidInviteCode(data.inviteCode)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyInvite(data, inviteCode) {
+      return data.keys().hasAll(['inviteCode', 'familyId', 'familyName', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['inviteCode', 'familyId', 'familyName', 'ownerId', 'createdAt'])
+        && data.inviteCode == inviteCode
+        && isValidInviteCode(data.inviteCode)
+        && isValidId(data.familyId)
+        && data.familyName is string && data.familyName.size() >= 1 && data.familyName.size() <= 80
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFamilyMemberDoc(data, familyId, memberUid) {
+      return data.keys().hasAll(['uid', 'familyId', 'displayName', 'role', 'inviteCodeUsed', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'familyId', 'displayName', 'role', 'inviteCodeUsed', 'joinedAt'])
+        && data.uid == memberUid
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.familyId == familyId
+        && isValidId(data.familyId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['owner', 'member']
+        && data.inviteCodeUsed is string && data.inviteCodeUsed.size() <= 12 && data.inviteCodeUsed.matches('^[A-Z0-9]*$')
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidDomainDoc(data, familyId, domainId) {
+      return data.keys().hasAll(['domainId', 'familyId', 'payload', 'updatedBy', 'updatedByName', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['domainId', 'familyId', 'payload', 'updatedBy', 'updatedByName', 'version', 'createdAt', 'updatedAt'])
+        && data.domainId == domainId
+        && isValidDomainId(data.domainId)
+        && data.familyId == familyId
+        && isValidId(data.familyId)
+        && data.payload is map && data.payload.keys().size() <= 15
+        && data.updatedBy == request.auth.uid
+        && isValidId(data.updatedBy)
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 80
+        && data.version is int && data.version >= 1 && data.version <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection: /users/{userId} (Strictly Owner-Only PII Isolation)
+    match /users/{userId} {
+      allow list: if false;
+
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId);
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update display name or link/unlink family workspace
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'familyId', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['familyId', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId);
+    }
+
+    // 5. Collection: /familyInvites/{inviteCode} (Secret Code Lookup — No Enumeration)
+    match /familyInvites/{inviteCode} {
+      allow list: if false;
+
+      // Only signed-in users who already possess the exact secret invite code can resolve it
+      allow get: if isSignedIn()
+        && isValidInviteCode(inviteCode);
+
+      allow create: if isVerified()
+        && isValidInviteCode(inviteCode)
+        && isValidFamilyInvite(incoming(), inviteCode)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/families/$(incoming().familyId))
+        && getAfter(/databases/$(database)/documents/families/$(incoming().familyId)).data.ownerId == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidInviteCode(inviteCode)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. Collection: /families/{familyId} (Shared Family Workspace Root)
+    match /families/{familyId} {
+      allow list: if false;
+
+      allow get: if isSignedIn()
+        && isValidId(familyId)
+        && isFamilyMember(familyId);
+
+      allow create: if isVerified()
+        && isValidId(familyId)
+        && isValidFamilyWorkspace(incoming(), familyId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+
+      allow update: if isVerified()
+        && isValidId(familyId)
+        && isValidFamilyWorkspace(incoming(), familyId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().familyId == existing().familyId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Rename family workspace
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']) ||
+          // Action: Rotate invite code
+          incoming().diff(existing()).affectedKeys().hasOnly(['inviteCode', 'updatedAt']) ||
+          // Action: Rename and rotate invite code together
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'inviteCode', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(familyId)
+        && existing().ownerId == request.auth.uid;
+
+      // 6a. Subcollection: /families/{familyId}/members/{memberUid} (Master Gate)
+      match /members/{memberUid} {
+        allow list: if false;
+
+        allow get: if isSignedIn()
+          && isValidId(familyId)
+          && isValidId(memberUid)
+          && (isOwner(memberUid) || isFamilyMember(familyId));
+
+        allow create: if isVerified()
+          && isValidId(familyId)
+          && isValidId(memberUid)
+          && isOwner(memberUid)
+          && isValidFamilyMemberDoc(incoming(), familyId, memberUid)
+          && incoming().joinedAt == request.time
+          && (
+            // Action: Creator initializes own owner membership atomically with family creation
+            (
+              incoming().role == 'owner'
+              && incoming().inviteCodeUsed == ''
+              && existsAfter(/databases/$(database)/documents/families/$(familyId))
+              && getAfter(/databases/$(database)/documents/families/$(familyId)).data.ownerId == request.auth.uid
+            ) ||
+            // Action: Family member joins with a verified invite code
+            (
+              incoming().role == 'member'
+              && isValidInviteCode(incoming().inviteCodeUsed)
+              && exists(/databases/$(database)/documents/families/$(familyId))
+              && exists(/databases/$(database)/documents/familyInvites/$(incoming().inviteCodeUsed))
+              && get(/databases/$(database)/documents/familyInvites/$(incoming().inviteCodeUsed)).data.familyId == familyId
+            )
+          );
+
+        allow update: if isVerified()
+          && isValidId(familyId)
+          && isValidId(memberUid)
+          && isOwner(memberUid)
+          && isValidFamilyMemberDoc(incoming(), familyId, memberUid)
+          && incoming().uid == existing().uid
+          && incoming().familyId == existing().familyId
+          && incoming().role == existing().role
+          && incoming().inviteCodeUsed == existing().inviteCodeUsed
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+
+        allow delete: if isVerified()
+          && isValidId(familyId)
+          && isValidId(memberUid)
+          && (
+            // Member leaves family voluntarily
+            isOwner(memberUid) ||
+            // Family owner removes a member
+            isFamilyOwner(familyId)
+          );
+      }
+
+      // 6b. Subcollection: /families/{familyId}/domains/{domainId} (Real-Time Synced Family Data)
+      match /domains/{domainId} {
+        allow list: if false;
+
+        allow get: if isSignedIn()
+          && isValidId(familyId)
+          && isValidDomainId(domainId)
+          && isFamilyMember(familyId);
+
+        allow create: if isVerified()
+          && isValidId(familyId)
+          && isValidDomainId(domainId)
+          && isValidDomainDoc(incoming(), familyId, domainId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isFamilyMember(familyId);
+
+        allow update: if isVerified()
+          && isValidId(familyId)
+          && isValidDomainId(domainId)
+          && isValidDomainDoc(incoming(), familyId, domainId)
+          && incoming().domainId == existing().domainId
+          && incoming().familyId == existing().familyId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedBy', 'updatedByName', 'version', 'updatedAt'])
+          && isFamilyMember(familyId);
+
+        allow delete: if isVerified()
+          && isValidId(familyId)
+          && isValidDomainId(domainId)
+          && isFamilyOwner(familyId);
+      }
+    }
+  }
+}

@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dev-dist/
+build/
+coverage/
+
+# Android generated files (keep source, ignore build artifacts)
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/app/release/
+android/app/debug/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Capacitor
+.capacitor/
+
+# Environment & secrets
+.env
+.env.local
+.env.production
+.env.staging
+!.env.example
+firebase-applet-config.json
+android/app/google-services.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+*.iml
+.aistudio/
+
+# Zip archives
+*.zip

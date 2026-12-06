@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">دفتر العيلة</string>
+    <string name="title_activity_main">دفتر العيلة</string>
+    <string name="package_name">com.daftarelaila.app</string>
+    <string name="custom_url_scheme">com.daftarelaila.app</string>
+    <string name="widget_description">مواقيت الصلاة والطقس وقائمة التسوق لعيلتك</string>
+</resources>

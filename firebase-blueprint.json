@@ -1,0 +1,265 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private authenticated user profile linking a Google account to a shared family workspace. Strictly owner-only for PII isolation.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "Verified email address of the user (PII, owner-only)."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name shown inside the family workspace."
+        },
+        "familyId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Currently linked family workspace ID, or empty string if unlinked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user record was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "familyId", "createdAt", "updatedAt"]
+    },
+    "FamilyWorkspace": {
+      "title": "FamilyWorkspace",
+      "description": "Root metadata document for a shared family notebook workspace.",
+      "type": "object",
+      "properties": {
+        "familyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Family display name (e.g., بيت العيلة)."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Immutable Firebase Auth UID of the family workspace creator."
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$",
+          "description": "Active invite code for other family phones to join."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last metadata update."
+        }
+      },
+      "required": ["familyId", "name", "ownerId", "inviteCode", "createdAt", "updatedAt"]
+    },
+    "FamilyInvite": {
+      "title": "FamilyInvite",
+      "description": "Secret code lookup document mapping an invite code to a family workspace without exposing PII or listing families.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$",
+          "description": "Uppercase alphanumeric invite code matching document ID."
+        },
+        "familyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target family workspace ID."
+        },
+        "familyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public family display name shown upon joining."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the family owner who issued this invite."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the invite was created."
+        }
+      },
+      "required": ["inviteCode", "familyId", "familyName", "ownerId", "createdAt"]
+    },
+    "FamilyMemberAccess": {
+      "title": "FamilyMemberAccess",
+      "description": "Master membership document granting synchronous access to a family workspace and its domain subcollections.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Member Firebase Auth UID matching the document ID."
+        },
+        "familyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent family workspace ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Member display name (non-PII)."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "member"],
+          "description": "Access role inside the family workspace."
+        },
+        "inviteCodeUsed": {
+          "type": "string",
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]*$",
+          "description": "Invite code used when joining (empty string for workspace creator)."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when member joined."
+        }
+      },
+      "required": ["uid", "familyId", "displayName", "role", "inviteCodeUsed", "joinedAt"]
+    },
+    "FamilyDomainData": {
+      "title": "FamilyDomainData",
+      "description": "Synchronized native map/list domain document under a family workspace (shopping_kitchen, finance, family_home, calendar_health, memories_feed, activity).",
+      "type": "object",
+      "properties": {
+        "domainId": {
+          "type": "string",
+          "enum": [
+            "shopping_kitchen",
+            "finance",
+            "family_home",
+            "calendar_health",
+            "memories_feed",
+            "activity"
+          ],
+          "description": "Fixed domain document key matching the document ID."
+        },
+        "familyId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent family workspace ID."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured domain state stored as native Firestore Maps and Lists."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the family member who made the last edit."
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the family member who made the last edit."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Monotonic positive integer version counter for sync conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the domain document was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest sync update."
+        }
+      },
+      "required": [
+        "domainId",
+        "familyId",
+        "payload",
+        "updatedBy",
+        "updatedByName",
+        "version",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private owner-only user account linking Firebase Auth UID to a family workspace."
+    },
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilyWorkspace" },
+      "description": "Shared family workspace metadata."
+    },
+    "/familyInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/FamilyInvite" },
+      "description": "Secret invite code lookup for joining an existing family workspace."
+    },
+    "/families/{familyId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/FamilyMemberAccess" },
+      "description": "Master membership subcollection enforcing synchronous family access control."
+    },
+    "/families/{familyId}/domains/{domainId}": {
+      "schema": { "$ref": "#/entities/FamilyDomainData" },
+      "description": "Real-time synchronized family domain documents (shopping, recipes, meal plan, bills, expenses, family, health, memories, activity)."
+    }
+  }
+}

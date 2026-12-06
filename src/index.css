@@ -1,0 +1,198 @@
+@font-face {
+  font-family: "Montserrat Arabic";
+  src: url("/fonts/Montserrat-Arabic-SemiBold.otf") format("opentype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@import "tailwindcss";
+
+@theme {
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.35;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.4;
+  --text-base: 1rem;
+  --text-base--line-height: 1.45;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.35;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.25;
+}
+
+@layer base {
+  :root {
+    --ink: #243044;
+    --muted: #7b8496;
+    --paper: #fbf6ea;
+    --cream: #f3ead6;
+    --line: #e9dec4;
+    --coral: #1f6fe0;
+    --coral-dark: #1553b8;
+    --mint: #5fcf80;
+    --mint-pale: #e3f6e8;
+    --lavender: #b9a3f0;
+    --lavender-pale: #efe9ff;
+    --yellow: #f7b928;
+    --yellow-pale: #fff3cf;
+    --blue-pale: #e1efff;
+    --blue: #1f6fe0;
+    --blue-dark: #1553b8;
+    --red: #e5473b;
+    --red-dark: #b82f26;
+    --green: #2fa84f;
+    --green-dark: #1f7c38;
+    --purple: #7a4fd6;
+    --purple-dark: #5a35b0;
+    --orange: #f2892a;
+    --orange-dark: #c76a14;
+    --pink: #ec5b8f;
+    --teal: #14a3a3;
+    --teal-dark: #0d7a7a;
+    --card: #fffaf0;
+    --shadow: 0 12px 26px rgba(120, 95, 40, 0.14);
+    --radius: 24px;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--cream);
+    color: var(--ink);
+    font-family: "Almarai", "Cairo", sans-serif;
+    margin: 0;
+    padding: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6, .font-display {
+    font-family: "Baloo Bhaijaan 2", "Cairo", "Almarai", sans-serif;
+  }
+
+  .font-roznama-calligraphy {
+    font-family: "Montserrat Arabic", "Almarai", "Cairo", sans-serif;
+    font-weight: 600;
+  }
+}
+
+/* Tactile 3D Buttons */
+.toy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 15px;
+  font-weight: 800;
+  font-size: 15px;
+  color: #fff;
+  border: none;
+  border-bottom: 4px solid;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), 0 6px 14px rgba(0, 0, 0, 0.1);
+  transition: transform 0.1s, border-bottom-width 0.1s, box-shadow 0.1s;
+  cursor: pointer;
+  user-select: none;
+}
+
+.toy-btn:active {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.toy-btn-red {
+  background: linear-gradient(#ff6b5e, #e5473b);
+  border-color: var(--red-dark);
+}
+
+.toy-btn-blue {
+  background: linear-gradient(#4a9aff, #1f6fe0);
+  border-color: var(--blue-dark);
+}
+
+.toy-btn-green {
+  background: linear-gradient(#5fdc7f, #2fa84f);
+  border-color: var(--green-dark);
+}
+
+.toy-btn-purple {
+  background: linear-gradient(#a07cf0, #7a4fd6);
+  border-color: var(--purple-dark);
+}
+
+.toy-btn-orange {
+  background: linear-gradient(#ffd25a, #f7b928);
+  border-color: var(--orange-dark);
+  color: #573300;
+}
+
+.toy-btn-teal {
+  background: linear-gradient(#3fc7c7, #14a3a3);
+  border-color: var(--teal-dark);
+}
+
+.toy-btn-secondary {
+  background: #ffffff;
+  color: var(--ink);
+  border: 2px solid var(--line);
+  border-bottom: 4px solid #cfc2a5;
+  text-shadow: none;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+}
+
+.toy-btn-secondary:active {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+/* Android WebView Safe Area Utilities */
+.safe-bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  min-height: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 640px) {
+  .safe-bottom-nav {
+    min-height: calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.safe-fab-bottom {
+  bottom: calc(94px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 640px) {
+  .safe-fab-bottom {
+    bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0,0,0,0.03);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(120,95,40,0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120,95,40,0.45);
+}

@@ -1,0 +1,18 @@
+# Normalize line endings
+* text=auto
+
+# Android scripts must stay LF
+android/gradlew text eol=lf
+*.sh text eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.apk binary
+*.aab binary
+*.keystore binary
+*.jks binary

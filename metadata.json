@@ -1,0 +1,6 @@
+{
+  "name": "دفتر العيلة - تطبيق أندرويد العائلي",
+  "description": "تطبيق عائلي أندرويد متكامل لإدارة ذكريات العائلة، أفرادها، الروزنامة، الصحة والمصروف، المطبخ، إسلاميات، مع دعم Clean Architecture وتعدد المستخدمين.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2f7fe8" />
+      <stop offset="100%" stop-color="#1553b8" />
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fffdf8" />
+      <stop offset="100%" stop-color="#fff3d6" />
+    </linearGradient>
+    <linearGradient id="heartGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ff6b5e" />
+      <stop offset="100%" stop-color="#e5473b" />
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0f3a82" flood-opacity="0.28" />
+    </filter>
+  </defs>
+  <!-- Rounded App Tile Background -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <!-- Subtle inner border -->
+  <rect x="18" y="18" width="476" height="476" rx="98" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="8" />
+  <!-- Warm Notebook / House Card -->
+  <g filter="url(#shadow)">
+    <rect x="104" y="96" width="304" height="320" rx="56" fill="url(#cardGrad)" stroke="#ffffff" stroke-width="10" />
+    <!-- Spine rings on right (RTL notebook) -->
+    <rect x="378" y="148" width="46" height="22" rx="11" fill="#ffd25a" stroke="#c76a14" stroke-width="4" />
+    <rect x="378" y="216" width="46" height="22" rx="11" fill="#ffd25a" stroke="#c76a14" stroke-width="4" />
+    <rect x="378" y="284" width="46" height="22" rx="11" fill="#ffd25a" stroke="#c76a14" stroke-width="4" />
+    <rect x="378" y="346" width="46" height="22" rx="11" fill="#ffd25a" stroke="#c76a14" stroke-width="4" />
+  </g>
+  <!-- Red Heart Roof / Emblem -->
+  <path
+    d="M256 344 C256 344 162 284 162 216 C162 178 190 152 222 152 C240 152 251 162 256 172 C261 162 272 152 290 152 C322 152 350 178 350 216 C350 284 256 344 256 344 Z"
+    fill="url(#heartGrad)"
+    stroke="#b82f26"
+    stroke-width="8"
+    stroke-linejoin="round"
+  />
+  <!-- Gloss highlight inside heart -->
+  <path
+    d="M196 196 C198 180 212 172 226 174"
+    fill="none"
+    stroke="rgba(255,255,255,0.65)"
+    stroke-width="10"
+    stroke-linecap="round"
+  />
+  <!-- Warm Golden Sparkle -->
+  <circle cx="152" cy="144" r="14" fill="#ffd25a" />
+  <circle cx="348" cy="364" r="10" fill="#5fdc7f" />
+</svg>
