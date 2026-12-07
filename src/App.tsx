@@ -107,7 +107,7 @@ import {
   getPendingSyncCount,
   getPendingSyncItems,
   markSyncItemFailed,
-  removeSyncItem
+  removeSyncItemIfUnchanged
 } from './db/familyDb';
 import {
   getIngredientQuantity,
@@ -690,6 +690,7 @@ export default function App() {
   workspaceRef.current = workspace;
   const flushSyncQueueRef = useRef<() => Promise<void>>(async () => {});
   const flushingStartedAtRef = useRef<number>(0);
+  const flushAgainRequestedRef = useRef<boolean>(false);
 
   const flushSyncQueue = useCallback(async () => {
     if (flushingQueueRef.current) {
@@ -702,10 +703,11 @@ export default function App() {
           summary: 'حارس المهلة: تصفير قفل الرفع بعد تجاوز 30 ثانية'
         });
       } else {
+        flushAgainRequestedRef.current = true;
         addSyncLog({
           type: 'info',
           domainId: 'system',
-          summary: 'تخطي flush: الرفع جارٍ حالياً'
+          summary: 'تخطي flush: الرفع جارٍ حالياً (سيُعاد تلقائياً)'
         });
         return;
       }
@@ -783,11 +785,15 @@ export default function App() {
             domainId: item.domainId,
             summary: `رفع ناجح (v${nextVer})`
           });
-          if (item.domainId === 'shopping_kitchen') {
+          let removed = true;
+          if (typeof item.id === 'number') {
+            removed = await removeSyncItemIfUnchanged(item.id, item.updatedAt);
+          }
+          if (item.domainId === 'shopping_kitchen' && removed) {
             deletedShoppingIdsRef.current.clear();
           }
-          if (typeof item.id === 'number') {
-            await removeSyncItem(item.id);
+          if (!removed) {
+            flushAgainRequestedRef.current = true;
           }
           setLastSyncedLabel(formatCurrentTimeNow());
         } catch (err) {
@@ -823,6 +829,12 @@ export default function App() {
       flushingQueueRef.current = false;
       flushingStartedAtRef.current = 0;
       setCloudSyncing(false);
+      if (flushAgainRequestedRef.current) {
+        flushAgainRequestedRef.current = false;
+        window.setTimeout(() => {
+          void flushSyncQueueRef.current();
+        }, 50);
+      }
     }
   }, [authUser, workspace, activeUser?.name]);
 
@@ -1010,11 +1022,13 @@ export default function App() {
       // shopping list and leave recipes / meal plan untouched.
       const shoppingOnly = isShoppingDomain && (timerPending || ownEchoStale);
       if (isShoppingDomain) {
-        const count = Array.isArray(payload.shopping) ? payload.shopping.length : 0;
+        const rawList = Array.isArray(payload.shopping) ? (payload.shopping as ShoppingItem[]) : [];
+        const activeCount = rawList.filter((i) => !i?.isDeleted).length;
+        const deletedCount = rawList.length - activeCount;
         addSyncLog({
           type: 'remote_snap',
           domainId,
-          summary: `لقطة تسوق واردة (${count} بند، v${version}) — ${
+          summary: `لقطة تسوق واردة (${activeCount} نشط، ${deletedCount} محذوف، v${version}) — ${
             shoppingOnly ? 'تم دمج التسوق فقط' : 'تم دمجها بالكامل'
           }`
         });
@@ -1352,7 +1366,7 @@ export default function App() {
       } finally {
         window.setTimeout(() => {
           applyingRemoteRef.current[domainId] = false;
-        }, 60);
+        }, 500);
       }
     };
 
@@ -3366,6 +3380,11 @@ export default function App() {
     );
     setShopping(updated);
     Storage.setShopping(updated);
+    scheduleDomainPush(
+      'shopping_kitchen',
+      { shopping: updated, recipes, weeklyMealPlan },
+      { immediate: true }
+    );
     showToast('تم مسح العناصر المكتملة');
   };
 

@@ -165,6 +165,23 @@ export async function removeSyncItem(id: number): Promise<void> {
   await familyDb.syncQueue.delete(id);
 }
 
+/**
+ * Deletes the queued item only if it was not updated while in-flight.
+ * Returns true if deleted, false if a newer edit overwrote it.
+ */
+export async function removeSyncItemIfUnchanged(
+  id: number,
+  expectedUpdatedAt: number
+): Promise<boolean> {
+  const current = await familyDb.syncQueue.get(id);
+  if (!current) return true;
+  if (current.updatedAt > expectedUpdatedAt) {
+    return false;
+  }
+  await familyDb.syncQueue.delete(id);
+  return true;
+}
+
 export async function markSyncItemFailed(id: number, errorMessage: string): Promise<void> {
   const existing = await familyDb.syncQueue.get(id);
   await familyDb.syncQueue.update(id, {
