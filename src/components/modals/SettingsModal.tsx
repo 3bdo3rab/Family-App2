@@ -132,6 +132,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     };
   }, [isOpen]);
 
+  useEffect(() => {
+    if (pinLockoutSeconds <= 0) return;
+    const t = window.setTimeout(() => {
+      const remaining = Storage.getSavedPinLockoutSeconds();
+      if (remaining <= 0) {
+        Storage.clearSavedPinLockout();
+        setPinFailedAttempts(0);
+        setPinLockoutSeconds(0);
+      } else {
+        setPinLockoutSeconds(remaining);
+      }
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [pinLockoutSeconds]);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const updatePrayerSettings = (updater: (prev: PrayerSettings) => PrayerSettings) => {
@@ -199,21 +214,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     Storage.setIsSavedLocked(next);
     onShowToast(next ? '🔒 تم تفعيل قفل المحفوظات برمز PIN' : '🔓 تم إيقاف قفل المحفوظات');
   };
-
-  useEffect(() => {
-    if (pinLockoutSeconds <= 0) return;
-    const t = window.setTimeout(() => {
-      const remaining = Storage.getSavedPinLockoutSeconds();
-      if (remaining <= 0) {
-        Storage.clearSavedPinLockout();
-        setPinFailedAttempts(0);
-        setPinLockoutSeconds(0);
-      } else {
-        setPinLockoutSeconds(remaining);
-      }
-    }, 1000);
-    return () => window.clearTimeout(t);
-  }, [pinLockoutSeconds]);
 
   const handlePinSave = async () => {
     const activeLockout = Storage.getSavedPinLockoutSeconds();
