@@ -26,6 +26,7 @@ interface FamilyPageProps {
   onCopyMemberCode?: (member: FamilyMember) => void;
   onInviteMember?: (member: FamilyMember) => void;
   onOpenAddMember: (memberId?: string) => void;
+  onOpenUsersPage?: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -37,7 +38,8 @@ export const FamilyPage: React.FC<FamilyPageProps> = ({
   workspaceInviteCode = null,
   onCopyMemberCode,
   onInviteMember,
-  onOpenAddMember
+  onOpenAddMember,
+  onOpenUsersPage
 }) => {
   const { numeralStyle, dateDisplayMode, hijriAdjustment } = useDisplayPrefs();
   const [copiedMemberId, setCopiedMemberId] = useState<string | null>(null);
@@ -240,9 +242,20 @@ export const FamilyPage: React.FC<FamilyPageProps> = ({
             الأب والأم لهما نفس الصلاحية وكل جوال مرتبط بحساب صاحبه فقط؛ الأطفال أفراد بالعيلة بدون حساب حتى تفعّله لهم
           </p>
         </div>
-        <button onClick={() => onOpenAddMember()} className="toy-btn toy-btn-blue text-xs py-2 px-4">
-          <Plus className="h-4 w-4" /> إضافة فرد للعيلة
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenUsersPage && (
+            <button
+              type="button"
+              onClick={onOpenUsersPage}
+              className="toy-btn toy-btn-secondary text-xs py-2 px-3.5"
+            >
+              <Smartphone className="h-4 w-4 text-[#1553b8]" /> إدارة المستخدمين
+            </button>
+          )}
+          <button onClick={() => onOpenAddMember()} className="toy-btn toy-btn-blue text-xs py-2 px-4">
+            <Plus className="h-4 w-4" /> إضافة فرد للعيلة
+          </button>
+        </div>
       </div>
 
       {/* Section 1: App Users (Parents / Adults with their own phones) */}

@@ -10,6 +10,7 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: true,
     backgroundColor: '#f3ead6',
+    webContentsDebuggingEnabled: true,
   },
   plugins: {
     FirebaseAuthentication: {

@@ -2029,33 +2029,40 @@ export const Modals: React.FC<ModalsProps> = ({
         </div>
       )}
 
-      {/* 11. Quick Add Modal */}
+      {/* 11. Quick Add Modal (Simplified 4-option Menu) */}
       {showQuickAddModal && (
         <div className={backdropClass} onClick={onCloseQuickAddModal}>
-          <div className={modalBoxClass} onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-2 border-b border-amber-200">
-              <h3 className="font-display text-xl font-black text-[#1553b8]">إضافة سريعة ＋</h3>
-              <button onClick={onCloseQuickAddModal} className="text-slate-400 hover:text-slate-600">
-                <X className="h-5 w-5" />
+          <div
+            className="relative w-full max-w-xs rounded-[26px] border-4 border-white bg-[#fffaf0] p-4 shadow-2xl text-right space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-amber-200/80">
+              <h3 className="font-display text-base font-black text-[#1553b8]">إضافة سريعة ＋</h3>
+              <button
+                type="button"
+                onClick={onCloseQuickAddModal}
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-100 text-slate-500 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="grid grid-cols-2 gap-2">
               {[
                 { label: 'بند تسوق', icon: '🛒', color: 'bg-emerald-100 text-emerald-800', key: 'shopping' },
-                { label: 'حركة مصروف', icon: '🪙', color: 'bg-amber-100 text-amber-800', key: 'expense' },
-                { label: 'ذكرى (صوت/صورة)', icon: '🎙️', color: 'bg-red-100 text-red-800', key: 'memory' },
-                { label: 'موعد طبيب/دواء', icon: '🩺', color: 'bg-purple-100 text-purple-800', key: 'event' },
-                { label: 'وصفة طبخة', icon: '🍲', color: 'bg-orange-100 text-orange-800', key: 'recipe' },
-                { label: 'فرد للعيلة', icon: '👶🏻', color: 'bg-blue-100 text-blue-800', key: 'member' },
-                { label: 'محفوظة / وثيقة', icon: '🔖', color: 'bg-teal-100 text-teal-800', key: 'saved' }
+                { label: 'مصروف / دخل', icon: '🪙', color: 'bg-amber-100 text-amber-800', key: 'expense' },
+                { label: 'ذكرى جديدة', icon: '🎙️', color: 'bg-rose-100 text-rose-800', key: 'memory' },
+                { label: 'موعد / دواء', icon: '🩺', color: 'bg-blue-100 text-blue-800', key: 'event' }
               ].map((opt) => (
                 <button
                   key={opt.key}
+                  type="button"
                   onClick={() => onTriggerQuickOption(opt.key)}
-                  className="flex items-center gap-2.5 rounded-2xl border-2 border-amber-200/80 bg-white p-3 text-right shadow-sm hover:border-blue-400 hover:shadow-md transition active:scale-95"
+                  className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-[#e9dec4] bg-white py-3 px-2 text-center shadow-xs hover:border-blue-400 active:scale-95 transition"
                 >
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl ${opt.color}`}>
+                  <span
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl text-xl ${opt.color}`}
+                  >
                     {opt.icon}
                   </span>
                   <span className="text-xs font-black text-slate-800">{opt.label}</span>

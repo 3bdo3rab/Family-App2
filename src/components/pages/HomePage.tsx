@@ -21,6 +21,7 @@ import {
 import { TagBadges } from '../common/MemberTagPicker';
 import { HomeRoznamaCard } from '../home/HomeRoznamaCard';
 import { HomeWeatherCard } from '../home/HomeWeatherCard';
+import { HomeQuickShortcutsCard } from '../home/HomeQuickShortcutsCard';
 import {
   Plus,
   Check,
@@ -612,6 +613,12 @@ export const HomePage: React.FC<HomePageProps> = ({
         onRefresh={() => fetchWeather(currentCityKey)}
         onOpenDetails={() => setShowWeatherModal(true)}
         familyAdvice={getFamilyWeatherAdvice()}
+      />
+
+      {/* Quick Shortcuts Card (5 / 10 / 15 customizable shortcuts) */}
+      <HomeQuickShortcutsCard
+        onNavigateTab={onNavigateTab}
+        onShowToast={onShowToast}
       />
 
       {/* Detailed Weather Popup Modal (Today & 7-Day Weekly Forecast) */}

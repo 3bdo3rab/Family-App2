@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   AppTab,
   DateDisplayMode,
@@ -36,8 +36,22 @@ import {
   Calculator,
   Calendar,
   Hash,
-  Clock
+  Clock,
+  Activity,
+  Copy,
+  Trash2,
+  ChevronRight,
+  RefreshCw
 } from 'lucide-react';
+import {
+  SyncLogEntry,
+  addSyncLog,
+  clearSyncLogs,
+  formatSyncLogsAsText,
+  getDomainLabelAr,
+  getSyncLogs,
+  subscribeSyncLogs
+} from '../../utils/syncLogger';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { CalculatorKeypadModal } from '../common/CalculatorKeypadModal';
 
@@ -50,6 +64,8 @@ interface SettingsModalProps {
   onNavigateTab: (tab: AppTab) => void;
   onOpenCloudSync?: () => void;
   cloudWorkspaceName?: string | null;
+  pendingSyncCount?: number;
+  onFlushSyncQueueNow?: () => Promise<void>;
   onShowToast: (msg: string) => void;
 }
 
@@ -62,6 +78,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onNavigateTab,
   onOpenCloudSync,
   cloudWorkspaceName,
+  pendingSyncCount = 0,
+  onFlushSyncQueueNow,
   onShowToast
 }) => {
   const [city, setCity] = useState<string>(() => Storage.getCity());
@@ -81,6 +99,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [prayerSettings, setPrayerSettings] = useState<PrayerSettings>(() =>
     Storage.getPrayerSettings()
   );
+  const [showSyncLogModal, setShowSyncLogModal] = useState(false);
+  const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>(() => getSyncLogs());
+  const [syncingNow, setSyncingNow] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    setSyncLogs(getSyncLogs());
+    const unsub = subscribeSyncLogs(() => setSyncLogs(getSyncLogs()));
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      unsub();
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [isOpen]);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const updatePrayerSettings = (updater: (prev: PrayerSettings) => PrayerSettings) => {
@@ -738,6 +777,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     : 'تفعيل المزامنة بين الجوالات الآن ☁️'}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setShowSyncLogModal(true)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white py-2 text-xs font-black text-slate-700 hover:bg-slate-50 transition"
+              >
+                <Activity className="h-3.5 w-3.5 text-[#1553b8]" />
+                <span>سجل المزامنة ({syncLogs.length})</span>
+              </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -790,6 +837,163 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         }}
         onClose={() => setShowBudgetKeypad(false)}
       />
+
+      {/* Sync Log Diagnostic Modal */}
+      {showSyncLogModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-3.5 backdrop-blur-xs"
+          onClick={() => setShowSyncLogModal(false)}
+        >
+          <div
+            className="max-h-[88vh] w-full max-w-md flex flex-col rounded-[26px] border-4 border-white bg-[#fffdf8] p-4 shadow-2xl text-right space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-amber-200 pb-2.5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSyncLogModal(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-slate-700"
+                  aria-label="رجوع"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+                <div>
+                  <h4 className="font-display text-base font-black text-[#1553b8]">
+                    سجل المزامنة
+                  </h4>
+                  <p className="text-[10px] font-bold text-slate-500">
+                    آخر 30 حدث مزامنة للتشخيص
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSyncLogModal(false)}
+                className="text-slate-400 hover:text-slate-600"
+                aria-label="إغلاق"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Connection & Queue Status */}
+            <div className="grid grid-cols-2 gap-2">
+              <div
+                className={`rounded-xl border px-3 py-2 text-xs font-black ${
+                  isOnline
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-rose-200 bg-rose-50 text-rose-700'
+                }`}
+              >
+                {isOnline ? '🌐 متصل بالإنترنت' : '📴 غير متصل'}
+              </div>
+              <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-black text-[#1553b8] tabular-nums">
+                المعلّق في الصف: {pendingSyncCount}
+              </div>
+            </div>
+
+            {/* Logs List */}
+            <div className="flex-1 overflow-y-auto space-y-1.5 rounded-2xl border border-[#e9dec4] bg-[#fffaf0] p-2.5 min-h-[200px] max-h-[48vh]">
+              {syncLogs.length === 0 ? (
+                <div className="py-10 text-center text-xs font-bold text-slate-400">
+                  لا توجد أحداث مزامنة مسجلة في هذه الجلسة بعد.
+                </div>
+              ) : (
+                syncLogs.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className={`rounded-xl border px-2.5 py-2 text-[11px] font-bold space-y-0.5 ${
+                      entry.type === 'push_err'
+                        ? 'border-rose-200 bg-rose-50 text-rose-800'
+                        : entry.type === 'push_ok'
+                        ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                        : entry.type === 'info'
+                        ? 'border-amber-200 bg-amber-50/70 text-amber-900'
+                        : 'border-blue-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black">{getDomainLabelAr(entry.domainId)}</span>
+                      <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                        {entry.time}
+                      </span>
+                    </div>
+                    <div className="break-words leading-relaxed">{entry.summary}</div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Sync Now, Copy & Clear Buttons */}
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <button
+                type="button"
+                disabled={syncingNow || !onFlushSyncQueueNow}
+                onClick={async () => {
+                  if (!onFlushSyncQueueNow) return;
+                  setSyncingNow(true);
+                  addSyncLog({
+                    type: 'info',
+                    domainId: 'system',
+                    summary: 'تشغيل مزامنة يدوية (مزامنة الآن)'
+                  });
+                  try {
+                    await onFlushSyncQueueNow();
+                    addSyncLog({
+                      type: 'info',
+                      domainId: 'system',
+                      summary: 'انتهت المزامنة اليدوية'
+                    });
+                    onShowToast('انتهت محاولة المزامنة — راجع السجل ✓');
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'خطأ غير معروف';
+                    addSyncLog({
+                      type: 'push_err',
+                      domainId: 'system',
+                      summary: `خطأ في المزامنة اليدوية: ${msg}`
+                    });
+                    onShowToast(`تعذرت المزامنة: ${msg}`);
+                  } finally {
+                    setSyncingNow(false);
+                  }
+                }}
+                className="toy-btn toy-btn-green py-2 text-xs justify-center disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncingNow ? 'animate-spin' : ''}`} />
+                <span>{syncingNow ? 'جاري...' : 'مزامنة الآن'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const text = formatSyncLogsAsText(pendingSyncCount, isOnline);
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    onShowToast('تم نسخ سجل المزامنة ✓');
+                  } catch {
+                    onShowToast('تعذر النسخ التلقائي');
+                  }
+                }}
+                className="toy-btn toy-btn-blue py-2 text-xs justify-center"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                <span>نسخ السجل</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearSyncLogs();
+                  onShowToast('تم مسح سجل المزامنة');
+                }}
+                className="toy-btn toy-btn-secondary py-2 text-xs justify-center"
+              >
+                <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                <span>مسح السجل</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

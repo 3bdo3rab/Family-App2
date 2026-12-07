@@ -1360,39 +1360,28 @@ export const IslamicPage: React.FC<IslamicPageProps> = ({
             <button
               key={item.id}
               onClick={item.onClick}
-              className="group relative flex flex-col items-start justify-between rounded-[24px] border-4 border-white bg-[#fffaf0] p-4 sm:p-5 text-right shadow-[0_0_0_1px_#e9dec4,0_8px_18px_rgba(120,95,40,0.1)] transition hover:-translate-y-1.5 hover:shadow-xl active:scale-98"
+              className="group relative flex flex-col items-center justify-between rounded-[24px] border-4 border-white bg-[#fffaf0] p-4 sm:p-5 text-center shadow-[0_0_0_1px_#e9dec4,0_8px_18px_rgba(120,95,40,0.1)] transition hover:-translate-y-1 hover:shadow-xl active:scale-98"
             >
-              {/* Top Row: Icon + Badge */}
-              <div className="w-full flex items-center justify-between mb-3">
-                <div
-                  className={`flex h-13 w-13 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-gradient-to-b ${item.bgGradient} text-3xl sm:text-4xl text-white border-b-4 ${item.borderColor} shadow-sm group-hover:scale-105 transition-transform`}
-                >
-                  {item.emoji}
-                </div>
+              {/* Top Badge */}
+              <div className="w-full flex justify-end mb-1">
                 <span
-                  className={`rounded-xl border px-2.5 py-0.5 text-[11px] font-black ${item.badgeColor}`}
+                  className={`rounded-xl border px-2 py-0.5 text-[10px] font-black ${item.badgeColor}`}
                 >
                   {item.badge}
                 </span>
               </div>
 
-              {/* Title & Description */}
-              <div className="w-full">
-                <h3 className="font-display text-base sm:text-lg font-black text-[#1553b8] group-hover:text-blue-700 transition-colors">
-                  {item.title}
-                </h3>
-                <p className="mt-1 text-xs text-[#7b8496] font-bold leading-relaxed">
-                  {item.desc}
-                </p>
+              {/* Large Icon */}
+              <div
+                className={`my-1 flex h-16 w-16 sm:h-18 sm:w-18 items-center justify-center rounded-2xl bg-gradient-to-b ${item.bgGradient} text-4xl text-white border-b-4 ${item.borderColor} shadow-sm group-hover:scale-105 transition-transform`}
+              >
+                {item.emoji}
               </div>
 
-              {/* Bottom Subtle Action Link */}
-              <div className="mt-3 w-full pt-2 border-t border-amber-200/50 flex items-center justify-between text-xs font-black text-[#1f6fe0]">
-                <span>فتح القسم</span>
-                <span className="text-sm font-bold group-hover:translate-x-1 transition-transform">
-                  ←
-                </span>
-              </div>
+              {/* Larger Title */}
+              <h3 className="mt-2.5 font-display text-base sm:text-lg font-black text-[#1553b8] group-hover:text-blue-700 transition-colors leading-snug">
+                {item.title}
+              </h3>
             </button>
           ))}
         </div>

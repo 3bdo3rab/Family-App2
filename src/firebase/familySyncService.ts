@@ -200,7 +200,16 @@ export async function ensureUserAccount(user: User): Promise<UserAccountRecord> 
 
     return { uid: user.uid, email, displayName, familyId: '' };
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    const errCode =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code: unknown }).code)
+        : '';
+    const errMsg = error instanceof Error ? error.message : String(error);
+    const enriched = new Error(errCode ? `[${errCode}] ${errMsg}` : errMsg);
+    if (errCode) {
+      (enriched as Error & { code?: string }).code = errCode;
+    }
+    throw enriched;
   }
 }
 
@@ -476,6 +485,10 @@ export async function unlinkFromFamilyWorkspace(
   }
 }
 
+export function nextItemStamp(prev?: number): number {
+  return Math.max(Date.now(), Number(prev || 0) + 1);
+}
+
 export function mergeShoppingLists(
   remoteList: ShoppingItem[],
   localList: ShoppingItem[],
@@ -562,9 +575,10 @@ export async function pushFamilyDomain(
   const ref = doc(db, 'families', familyId, 'domains', domainId);
   let cleanPayload = sanitizePayloadForFirestore(payload) as Record<string, unknown>;
 
-  // Guard against Firestore's 1MB document limit by stripping inline media if total payload is too large
+  // Guard against Firestore's 1MB document limit; keep shopping_kitchen ultra-lightweight (<200KB)
+  const sizeLimit = domainId === 'shopping_kitchen' ? 200000 : 850000;
   try {
-    if (JSON.stringify(cleanPayload).length > 850000) {
+    if (JSON.stringify(cleanPayload).length > sizeLimit) {
       const stripMedia = (val: unknown): unknown => {
         if (Array.isArray(val)) return val.map(stripMedia);
         if (val && typeof val === 'object') {
@@ -640,7 +654,16 @@ export async function pushFamilyDomain(
       }
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    const errCode =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code: unknown }).code)
+        : '';
+    const errMsg = error instanceof Error ? error.message : String(error);
+    const enriched = new Error(errCode ? `[${errCode}] ${errMsg}` : errMsg);
+    if (errCode) {
+      (enriched as Error & { code?: string }).code = errCode;
+    }
+    throw enriched;
   }
 }
 

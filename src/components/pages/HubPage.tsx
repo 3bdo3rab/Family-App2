@@ -52,6 +52,7 @@ export const HubPage: React.FC<HubPageProps> = ({
       icon: '👨‍👩‍👧',
       bg: '#e7f3ed',
       items: [
+        { label: 'المستخدمون (إدارة)', icon: '🛡️', action: () => onNavigateTab('المستخدمون') },
         { label: 'عرض الأفراد', icon: '♧', action: () => onNavigateTab('العيلة') },
         { label: 'الأقارب (صلة الرحم)', icon: '🌸', action: () => onNavigateTab('الاقارب') },
         { label: 'إضافة فرد', icon: '＋', action: onOpenAddMember },

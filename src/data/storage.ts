@@ -98,8 +98,14 @@ const KEYS = {
   ROZNAMA_LAYOUT: 'familyNotebookRoznamaLayout',
   CUSTOM_HOLIDAYS: 'familyNotebookCustomHolidays',
   NOTIFICATION_SETTINGS: 'familyNotebookNotificationSettings',
+  QUICK_SHORTCUTS: 'familyNotebookQuickShortcuts',
   DEMO_PURGED_FLAG: 'familyNotebookDemoPurgedV1'
 };
+
+export interface QuickShortcutsConfig {
+  count: 5 | 10 | 15;
+  items: string[];
+}
 
 export interface NotificationSettings {
   notificationsEnabled: boolean;
@@ -612,6 +618,22 @@ export const Storage = {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('family-custom-holidays-changed'));
     }
+  },
+
+  getQuickShortcutsConfig(): QuickShortcutsConfig {
+    const saved = safeGet<Partial<QuickShortcutsConfig>>(KEYS.QUICK_SHORTCUTS, {
+      count: 5,
+      items: []
+    });
+    const validCount: 5 | 10 | 15 =
+      saved.count === 10 || saved.count === 15 ? saved.count : 5;
+    const items = Array.isArray(saved.items)
+      ? saved.items.filter((x): x is string => typeof x === 'string')
+      : [];
+    return { count: validCount, items };
+  },
+  setQuickShortcutsConfig(cfg: QuickShortcutsConfig): void {
+    safeSet(KEYS.QUICK_SHORTCUTS, cfg);
   },
 
   exportAllBackupData(): string {

@@ -65,6 +65,7 @@ import { HomeAffairsPage } from './components/pages/HomeAffairsPage';
 import { EducationPage } from './components/pages/EducationPage';
 import { ChatPage } from './components/pages/ChatPage';
 import { RelativesPage } from './components/pages/RelativesPage';
+import { UsersPage } from './components/pages/UsersPage';
 import { Modals } from './components/modals/Modals';
 import { AddTransactionModal } from './components/modals/AddTransactionModal';
 import { CategoryManagerModal } from './components/modals/CategoryManagerModal';
@@ -76,6 +77,7 @@ import { ConfirmDialogHost, confirmDelete } from './components/common/ConfirmDia
 import { formatCurrentTimeNow, useDisplayPrefs, useGlobalNumeralSync } from './utils/formatPrefs';
 import { initNativeNotifications, sendNativeNotification, syncBusNotifications } from './utils/nativeNotifications';
 import { updateWidgetShopping } from './utils/androidWidgetBridge';
+import { addSyncLog } from './utils/syncLogger';
 import {
   MAIN_DISH_CATEGORIES,
   SYRIAN_FAMOUS_RECIPES,
@@ -90,6 +92,7 @@ import {
   joinFamilyWorkspaceByCode,
   loadFamilyWorkspaceInfo,
   mergeShoppingLists,
+  nextItemStamp,
   pushFamilyDomain,
   renameFamilyWorkspace,
   rotateFamilyInviteCode,
@@ -250,6 +253,11 @@ export default function App() {
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
   const [inviteTargetMemberId, setInviteTargetMemberId] = useState<string | null>(null);
   const pendingClaimTagRef = useRef<string | null>(null);
+  const pendingJoinProfileRef = useRef<{
+    name: string;
+    role: Role;
+    birthDate: string;
+  } | null>(null);
   const justJoinedWorkspaceRef = useRef<boolean>(false);
 
   const applyingRemoteRef = useRef<Record<FamilyDomainId, boolean>>({
@@ -278,8 +286,24 @@ export default function App() {
     activity: false
   });
   const deletedShoppingIdsRef = useRef<Set<string>>(new Set());
+  const mountedDomainsRef = useRef<Record<FamilyDomainId, boolean>>({
+    shopping_kitchen: false,
+    finance: false,
+    family_home: false,
+    calendar_health: false,
+    memories_feed: false,
+    activity: false
+  });
   const syncTimersRef = useRef<Partial<Record<FamilyDomainId, number>>>({});
   const flushingQueueRef = useRef<boolean>(false);
+  const skipNextEffectPushRef = useRef<Record<FamilyDomainId, boolean>>({
+    shopping_kitchen: false,
+    finance: false,
+    family_home: false,
+    calendar_health: false,
+    memories_feed: false,
+    activity: false
+  });
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
 
   const activeShopping = useMemo(
@@ -660,12 +684,51 @@ export default function App() {
     notifications
   ]);
 
+  const authUserRef = useRef(authUser);
+  authUserRef.current = authUser;
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const flushSyncQueueRef = useRef<() => Promise<void>>(async () => {});
+  const flushingStartedAtRef = useRef<number>(0);
+
   const flushSyncQueue = useCallback(async () => {
-    if (flushingQueueRef.current) return;
-    if (!authUser || !workspace) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (flushingQueueRef.current) {
+      if (flushingStartedAtRef.current > 0 && Date.now() - flushingStartedAtRef.current > 30000) {
+        flushingQueueRef.current = false;
+        flushingStartedAtRef.current = 0;
+        addSyncLog({
+          type: 'info',
+          domainId: 'system',
+          summary: 'حارس المهلة: تصفير قفل الرفع بعد تجاوز 30 ثانية'
+        });
+      } else {
+        addSyncLog({
+          type: 'info',
+          domainId: 'system',
+          summary: 'تخطي flush: الرفع جارٍ حالياً'
+        });
+        return;
+      }
+    }
+    if (!authUser || !workspace) {
+      addSyncLog({
+        type: 'info',
+        domainId: 'system',
+        summary: 'تخطي flush: لا يوجد مستخدم أو عائلة'
+      });
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      addSyncLog({
+        type: 'info',
+        domainId: 'system',
+        summary: 'تخطي flush: الجهاز غير متصل بالإنترنت'
+      });
+      return;
+    }
 
     flushingQueueRef.current = true;
+    flushingStartedAtRef.current = Date.now();
     try {
       const pending = await getPendingSyncItems();
       if (pending.length === 0) {
@@ -674,19 +737,52 @@ export default function App() {
       }
       setCloudSyncing(true);
       for (const item of pending) {
-        if (!domainHydratedRef.current[item.domainId]) continue;
+        if (!domainHydratedRef.current[item.domainId]) {
+          addSyncLog({
+            type: 'info',
+            domainId: item.domainId,
+            summary: 'تخطي flush: الدومين غير مهدرج بعد'
+          });
+          continue;
+        }
         try {
           const nextVer = (domainVersionsRef.current[item.domainId] || 1) + 1;
-          domainVersionsRef.current[item.domainId] = nextVer;
-          await pushFamilyDomain(
-            workspace.familyId,
-            item.domainId,
-            item.payload,
-            authUser,
-            activeUser?.name || authUser.displayName || 'عضو العيلة',
-            nextVer,
-            item.deletedShoppingIds
+          addSyncLog({
+            type: 'info',
+            domainId: item.domainId,
+            summary: `بدء رفع (v${nextVer})`
+          });
+          let timeoutId: ReturnType<typeof setTimeout> | undefined;
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            timeoutId = setTimeout(() => {
+              reject(new Error('انتهت مهلة الرفع'));
+            }, 20000);
+          });
+          try {
+            await Promise.race([
+              pushFamilyDomain(
+                workspace.familyId,
+                item.domainId,
+                item.payload,
+                authUser,
+                activeUser?.name || authUser.displayName || 'عضو العيلة',
+                nextVer,
+                item.deletedShoppingIds
+              ),
+              timeoutPromise
+            ]);
+          } finally {
+            if (timeoutId !== undefined) clearTimeout(timeoutId);
+          }
+          domainVersionsRef.current[item.domainId] = Math.max(
+            domainVersionsRef.current[item.domainId] || 1,
+            nextVer
           );
+          addSyncLog({
+            type: 'push_ok',
+            domainId: item.domainId,
+            summary: `رفع ناجح (v${nextVer})`
+          });
           if (item.domainId === 'shopping_kitchen') {
             deletedShoppingIdsRef.current.clear();
           }
@@ -696,27 +792,63 @@ export default function App() {
           setLastSyncedLabel(formatCurrentTimeNow());
         } catch (err) {
           console.error('Queued domain sync failed:', err);
+          const errCode =
+            err && typeof err === 'object' && 'code' in err
+              ? String((err as { code: unknown }).code)
+              : '';
+          const errMsg = err instanceof Error ? err.message : 'خطأ غير معروف';
+          const fullErr = errCode && !errMsg.includes(errCode) ? `[${errCode}] ${errMsg}` : errMsg;
+          addSyncLog({
+            type: 'push_err',
+            domainId: item.domainId,
+            summary: `فشل الرفع: ${fullErr}`
+          });
           if (typeof item.id === 'number') {
-            await markSyncItemFailed(
-              item.id,
-              err instanceof Error ? err.message : 'Sync failed'
-            );
+            await markSyncItemFailed(item.id, fullErr);
           }
+          const domainLabels: Record<FamilyDomainId, string> = {
+            shopping_kitchen: 'قائمة التسوق',
+            finance: 'المصروف والميزانية',
+            family_home: 'أفراد العيلة',
+            calendar_health: 'الروزنامة والصحة',
+            memories_feed: 'الذكريات',
+            activity: 'المحادثة والإشعارات'
+          };
+          showToast(`⚠️ تعذرت مزامنة ${domainLabels[item.domainId]}: ${fullErr}`);
           break;
         }
       }
       setPendingSyncCount(await getPendingSyncCount());
     } finally {
       flushingQueueRef.current = false;
+      flushingStartedAtRef.current = 0;
       setCloudSyncing(false);
     }
   }, [authUser, workspace, activeUser?.name]);
 
+  flushSyncQueueRef.current = flushSyncQueue;
+
   const scheduleDomainPush = useCallback(
-    (domainId: FamilyDomainId, payload: Record<string, unknown>) => {
+    (
+      domainId: FamilyDomainId,
+      payload: Record<string, unknown>,
+      options?: { immediate?: boolean }
+    ) => {
+      // Never enqueue or push on initial React mount before any real user edit
+      if (!mountedDomainsRef.current[domainId]) {
+        mountedDomainsRef.current[domainId] = true;
+        return;
+      }
       if (applyingRemoteRef.current[domainId]) {
         applyingRemoteRef.current[domainId] = false;
         return;
+      }
+      if (!options?.immediate && skipNextEffectPushRef.current[domainId]) {
+        skipNextEffectPushRef.current[domainId] = false;
+        return;
+      }
+      if (options?.immediate) {
+        skipNextEffectPushRef.current[domainId] = true;
       }
 
       const deletedIds =
@@ -725,38 +857,70 @@ export default function App() {
           : undefined;
 
       // Always persist to IndexedDB Outbox immediately (even when offline!)
-      void enqueueSyncOperation(domainId, payload, deletedIds)
-        .then(() => getPendingSyncCount())
+      const enqueuePromise = enqueueSyncOperation(domainId, payload, deletedIds)
+        .then(() => {
+          addSyncLog({
+            type: 'info',
+            domainId,
+            summary: 'تم الإدراج في الصف'
+          });
+          return getPendingSyncCount();
+        })
         .then((count) => setPendingSyncCount(count))
-        .catch(() => {});
+        .catch((err) => {
+          console.error('Outbox enqueue failed:', err);
+        });
 
-      if (!authUser || !workspace || !domainHydratedRef.current[domainId]) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (!authUserRef.current || !workspaceRef.current || !domainHydratedRef.current[domainId]) {
+        addSyncLog({
+          type: 'info',
+          domainId,
+          summary: `تخطي الجدولة: غير جاهز (auth=${Boolean(authUserRef.current)}, ws=${Boolean(workspaceRef.current)}, hyd=${Boolean(domainHydratedRef.current[domainId])})`
+        });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        addSyncLog({
+          type: 'info',
+          domainId,
+          summary: 'تخطي الجدولة: الجهاز غير متصل بالإنترنت'
+        });
+        return;
+      }
 
       const existingTimer = syncTimersRef.current[domainId];
       if (existingTimer) {
         window.clearTimeout(existingTimer);
+        delete syncTimersRef.current[domainId];
+      }
+
+      if (options?.immediate) {
+        // Wait for IndexedDB enqueue to finish BEFORE flushing so the queue is never missed!
+        void enqueuePromise.then(() => flushSyncQueueRef.current());
+        return;
       }
 
       syncTimersRef.current[domainId] = window.setTimeout(() => {
         delete syncTimersRef.current[domainId];
-        void flushSyncQueue();
+        void enqueuePromise.then(() => flushSyncQueueRef.current());
       }, 250);
     },
-    [authUser, workspace, flushSyncQueue]
+    []
   );
 
-  // Auto-flush Outbox when internet returns, app resumes, or pending items exist
+  // Auto-flush Outbox when internet returns, app resumes, or app goes to background
   useEffect(() => {
     void getPendingSyncCount().then(setPendingSyncCount).catch(() => {});
     const onOnline = () => void flushSyncQueue();
     const onVisible = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' || document.visibilityState === 'hidden') {
         void flushSyncQueue();
       }
     };
+    const onPageHide = () => void flushSyncQueue();
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pagehide', onPageHide);
     const retryTimer = window.setInterval(() => {
       if (pendingSyncCount > 0) {
         void flushSyncQueue();
@@ -765,6 +929,7 @@ export default function App() {
     return () => {
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pagehide', onPageHide);
       window.clearInterval(retryTimer);
     };
   }, [flushSyncQueue, pendingSyncCount]);
@@ -827,10 +992,39 @@ export default function App() {
     const applyRemoteDomain = (snap: RemoteDomainSnapshot) => {
       if (snap.hasPendingWrites) return;
       const { domainId, payload, version, updatedBy } = snap;
-      // Do not overwrite pending local edits waiting for debounce push
-      if (syncTimersRef.current[domainId]) return;
+      const isShoppingDomain = domainId === 'shopping_kitchen';
+      const timerPending = !!syncTimersRef.current[domainId];
       const currentVer = domainVersionsRef.current[domainId] || 0;
-      if (updatedBy === authUser.uid && version <= currentVer) return;
+      const ownEchoStale = updatedBy === authUser.uid && version <= currentVer;
+      // Non-shopping domains: never overwrite pending local edits, ignore stale own echoes.
+      if (!isShoppingDomain && (timerPending || ownEchoStale)) {
+        addSyncLog({
+          type: 'remote_snap',
+          domainId,
+          summary: `لقطة واردة (v${version}) — تم تجاهلها (${timerPending ? 'رفع معلّق' : 'صدى قديم'})`
+        });
+        return;
+      }
+      // Shopping is merged item-by-item (newest updatedAt wins), so an incoming snapshot is
+      // never dropped. While a local push is pending or for our own echo, merge ONLY the
+      // shopping list and leave recipes / meal plan untouched.
+      const shoppingOnly = isShoppingDomain && (timerPending || ownEchoStale);
+      if (isShoppingDomain) {
+        const count = Array.isArray(payload.shopping) ? payload.shopping.length : 0;
+        addSyncLog({
+          type: 'remote_snap',
+          domainId,
+          summary: `لقطة تسوق واردة (${count} بند، v${version}) — ${
+            shoppingOnly ? 'تم دمج التسوق فقط' : 'تم دمجها بالكامل'
+          }`
+        });
+      } else {
+        addSyncLog({
+          type: 'remote_snap',
+          domainId,
+          summary: `لقطة واردة (v${version}) — تم التطبيق`
+        });
+      }
       domainVersionsRef.current[domainId] = Math.max(currentVer || 1, version);
       applyingRemoteRef.current[domainId] = true;
 
@@ -849,12 +1043,16 @@ export default function App() {
               return merged;
             });
           }
-          if (Array.isArray(payload.recipes)) {
+          if (!shoppingOnly && Array.isArray(payload.recipes)) {
             const list = payload.recipes as RecipeItem[];
             setRecipes(list);
             Storage.setRecipes(list);
           }
-          if (payload.weeklyMealPlan && typeof payload.weeklyMealPlan === 'object') {
+          if (
+            !shoppingOnly &&
+            payload.weeklyMealPlan &&
+            typeof payload.weeklyMealPlan === 'object'
+          ) {
             const plan = payload.weeklyMealPlan as WeeklyMealPlan;
             setWeeklyMealPlan(plan);
             Storage.setWeeklyMealPlan(plan);
@@ -898,12 +1096,35 @@ export default function App() {
             let newlyBoundMember: FamilyMember | undefined;
 
             if (authUser) {
+              const joinProfile = pendingJoinProfileRef.current;
+              const emojiForJoinRole = (role: Role): string => {
+                if (role === 'أم') return '👩🏻';
+                if (role === 'جد') return '👴🏻';
+                if (role === 'جدة') return '👵🏻';
+                return '👨🏻';
+              };
+
               const alreadyLinked = workingMembers.find(
                 (m) => m.linkedUid === authUser.uid && isMemberAppUser(m)
               );
               if (alreadyLinked) {
+                if (joinProfile) {
+                  workingMembers = workingMembers.map((m) =>
+                    m.id === alreadyLinked.id
+                      ? {
+                          ...m,
+                          name: joinProfile.name || m.name,
+                          role: joinProfile.role || m.role,
+                          birthDate: joinProfile.birthDate || m.birthDate,
+                          emoji: m.emoji || emojiForJoinRole(joinProfile.role)
+                        }
+                      : m
+                  );
+                  newlyBoundMember = workingMembers.find((m) => m.id === alreadyLinked.id);
+                }
                 preferredActiveId = alreadyLinked.id;
                 pendingClaimTagRef.current = null;
+                pendingJoinProfileRef.current = null;
                 justJoinedWorkspaceRef.current = false;
               } else {
                 const pendingTag = pendingClaimTagRef.current?.toUpperCase();
@@ -913,6 +1134,26 @@ export default function App() {
                   );
                   if (matchedByTag) {
                     newlyBoundMember = matchedByTag;
+                  }
+                }
+                if (!newlyBoundMember && joinProfile) {
+                  const matchedUnlinkedByRole = workingMembers.find(
+                    (m) => isMemberAppUser(m) && !m.linkedUid && m.role === joinProfile.role
+                  );
+                  if (matchedUnlinkedByRole) {
+                    newlyBoundMember = matchedUnlinkedByRole;
+                  } else {
+                    const newPartnerMember: FamilyMember = {
+                      id: `mem-${Date.now()}`,
+                      name: joinProfile.name,
+                      birthDate: joinProfile.birthDate || '',
+                      emoji: emojiForJoinRole(joinProfile.role),
+                      role: joinProfile.role,
+                      hasAccount: true,
+                      linkedUid: authUser.uid
+                    };
+                    workingMembers = [...workingMembers, newPartnerMember];
+                    newlyBoundMember = newPartnerMember;
                   }
                 }
                 if (!newlyBoundMember && justJoinedWorkspaceRef.current) {
@@ -926,12 +1167,20 @@ export default function App() {
                 if (newlyBoundMember) {
                   workingMembers = workingMembers.map((m) =>
                     m.id === newlyBoundMember!.id
-                      ? { ...m, hasAccount: true, linkedUid: authUser.uid }
+                      ? {
+                          ...m,
+                          name: joinProfile?.name || m.name,
+                          role: joinProfile?.role || m.role,
+                          birthDate: joinProfile?.birthDate || m.birthDate,
+                          hasAccount: true,
+                          linkedUid: authUser.uid
+                        }
                       : m
                   );
                   preferredActiveId = newlyBoundMember.id;
                 }
               }
+              pendingJoinProfileRef.current = null;
             }
 
             const unified = mergeAndUnifyFamilyProfiles(workingMembers, remoteUsers, preferredActiveId);
@@ -1297,7 +1546,7 @@ export default function App() {
 
   const handleCreateFamilyWorkspace = async (
     familyName: string,
-    creatorProfile?: { name: string; role: Role }
+    creatorProfile?: { name: string; role: Role; birthDate?: string }
   ) => {
     if (!authUser) return;
 
@@ -1326,6 +1575,7 @@ export default function App() {
               ...m,
               name: cleanCreatorName || m.name,
               role: creatorProfile?.role || m.role || 'أب',
+              birthDate: creatorProfile?.birthDate || m.birthDate || '',
               emoji: m.emoji || emojiForRole(creatorRole),
               hasAccount: true,
               linkedUid: authUser.uid
@@ -1336,7 +1586,7 @@ export default function App() {
       const createdMember: FamilyMember = {
         id: `mem-${Date.now()}`,
         name: cleanCreatorName,
-        birthDate: '',
+        birthDate: creatorProfile?.birthDate || '',
         emoji: emojiForRole(creatorRole),
         role: creatorRole,
         hasAccount: true,
@@ -1379,17 +1629,22 @@ export default function App() {
     }
   };
 
-  const handleJoinFamilyWorkspace = async (rawInviteInput: string): Promise<string | null> => {
+  const handleJoinFamilyWorkspace = async (
+    rawInviteInput: string,
+    joinProfile?: { name: string; role: Role; birthDate: string }
+  ): Promise<string | null> => {
     if (!authUser) return 'يرجى تسجيل الدخول أولاً.';
     const { workspaceCode, memberTag } = parseMemberInviteCode(rawInviteInput);
     if (!workspaceCode || workspaceCode.length < 6) {
-      return 'أدخل كود الدعوة بشكل صحيح (مثلاً: A7K9M2P4-B3K9).';
+      return 'أدخل كود الدعوة بشكل صحيح.';
     }
     pendingClaimTagRef.current = memberTag || null;
+    pendingJoinProfileRef.current = joinProfile || null;
     justJoinedWorkspaceRef.current = true;
     const res = await joinFamilyWorkspaceByCode(authUser, workspaceCode);
     if ('error' in res) {
       pendingClaimTagRef.current = null;
+      pendingJoinProfileRef.current = null;
       justJoinedWorkspaceRef.current = false;
       return res.error;
     }
@@ -2942,11 +3197,21 @@ export default function App() {
 
     const updated = shopping.map((item) =>
       item.id === id
-        ? { ...item, done: nextDone, linkedExpenseId: nextLinkedExpenseId, updatedAt: Date.now() }
+        ? {
+            ...item,
+            done: nextDone,
+            linkedExpenseId: nextLinkedExpenseId,
+            updatedAt: nextItemStamp(item.updatedAt)
+          }
         : item
     );
     setShopping(updated);
     Storage.setShopping(updated);
+    scheduleDomainPush(
+      'shopping_kitchen',
+      { shopping: updated, recipes, weeklyMealPlan },
+      { immediate: true }
+    );
   };
 
   const handleAddShopping = (item: {
@@ -3038,7 +3303,11 @@ export default function App() {
 
     const updated = shopping.map((item) =>
       item.id === id
-        ? { ...mergedItem, linkedExpenseId: syncedLinkedExpenseId, updatedAt: Date.now() }
+        ? {
+            ...mergedItem,
+            linkedExpenseId: syncedLinkedExpenseId,
+            updatedAt: nextItemStamp(existingItem.updatedAt)
+          }
         : item
     );
     setShopping(updated);
@@ -3068,12 +3337,16 @@ export default function App() {
     });
     if (!ok) return;
     deletedShoppingIdsRef.current.add(id);
-    const now = Date.now();
     const updated = shopping.map((i) =>
-      i.id === id ? { ...i, isDeleted: true, updatedAt: now } : i
+      i.id === id ? { ...i, isDeleted: true, updatedAt: nextItemStamp(i.updatedAt) } : i
     );
     setShopping(updated);
     Storage.setShopping(updated);
+    scheduleDomainPush(
+      'shopping_kitchen',
+      { shopping: updated, recipes, weeklyMealPlan },
+      { immediate: true }
+    );
   };
 
   const handleClearDoneShopping = async () => {
@@ -3083,12 +3356,13 @@ export default function App() {
       confirmLabel: 'نعم، مسح'
     });
     if (!ok) return;
-    const now = Date.now();
     shopping
       .filter((i) => i.done && !i.isDeleted)
       .forEach((i) => deletedShoppingIdsRef.current.add(i.id));
     const updated = shopping.map((i) =>
-      i.done && !i.isDeleted ? { ...i, isDeleted: true, updatedAt: now } : i
+      i.done && !i.isDeleted
+        ? { ...i, isDeleted: true, updatedAt: nextItemStamp(i.updatedAt) }
+        : i
     );
     setShopping(updated);
     Storage.setShopping(updated);
@@ -3334,7 +3608,28 @@ export default function App() {
               setEditingMemberId(id || null);
               setShowMemberModal(true);
             }}
+            onOpenUsersPage={() => setActiveTab('المستخدمون')}
             onShowToast={showToast}
+          />
+        );
+      case 'المستخدمون':
+        return (
+          <UsersPage
+            members={members}
+            activeUserId={activeUser.id}
+            cloudConnected={Boolean(workspace)}
+            onOpenAddMember={() => {
+              setDefaultMemberHasAccount(false);
+              setEditingMemberId(null);
+              setShowMemberModal(true);
+            }}
+            onEditMember={(id) => {
+              setDefaultMemberHasAccount(false);
+              setEditingMemberId(id);
+              setShowMemberModal(true);
+            }}
+            onDeleteMember={(id) => void handleDeleteMember(id)}
+            onOpenCloudSync={() => setShowCloudSyncModal(true)}
           />
         );
       case 'الاقارب':
@@ -3669,6 +3964,8 @@ export default function App() {
         onNavigateTab={(tab) => setActiveTab(tab)}
         onOpenCloudSync={() => setShowCloudSyncModal(true)}
         cloudWorkspaceName={workspace?.name || null}
+        pendingSyncCount={pendingSyncCount}
+        onFlushSyncQueueNow={flushSyncQueue}
         onShowToast={showToast}
       />
 
