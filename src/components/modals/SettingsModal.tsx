@@ -91,7 +91,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
   const [timeFormat, setTimeFormat] = useState<TimeFormat>(() => Storage.getTimeFormat());
   const [isSavedLocked, setIsSavedLocked] = useState<boolean>(() => Storage.getIsSavedLocked());
+  const [hasExistingPin, setHasExistingPin] = useState<boolean>(() => Storage.hasSavedPin());
+  const [currentPin, setCurrentPin] = useState<string>('');
   const [savedPin, setSavedPin] = useState<string>('');
+  const [pinFailedAttempts, setPinFailedAttempts] = useState<number>(0);
+  const [pinLockoutSeconds, setPinLockoutSeconds] = useState<number>(0);
   const [showBudgetKeypad, setShowBudgetKeypad] = useState<boolean>(false);
   const [adhanEnabled, setAdhanEnabled] = useState<boolean>(() => Storage.getAdhanEnabled());
   const [notifSettings, setNotifSettings] = useState<NotificationSettings>(() =>
@@ -109,6 +113,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     setSyncLogs(getSyncLogs());
+    void Storage.migrateLegacySavedPin().then((exists) => setHasExistingPin(exists));
     const unsub = subscribeSyncLogs(() => setSyncLogs(getSyncLogs()));
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
@@ -189,14 +194,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onShowToast(next ? '🔒 تم تفعيل قفل المحفوظات برمز PIN والبصمة' : '🔓 تم إيقاف قفل المحفوظات');
   };
 
+  useEffect(() => {
+    if (pinLockoutSeconds <= 0) return;
+    const t = window.setTimeout(() => {
+      setPinLockoutSeconds((prev) => {
+        if (prev <= 1) {
+          setPinFailedAttempts(0);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [pinLockoutSeconds]);
+
   const handlePinSave = async () => {
+    if (pinLockoutSeconds > 0) {
+      onShowToast(`⏳ يرجى الانتظار ${pinLockoutSeconds} ثانية قبل المحاولة مجدداً`);
+      return;
+    }
+    if (hasExistingPin) {
+      const cleanCurrent = currentPin.replace(/\D/g, '').slice(0, 4);
+      if (cleanCurrent.length !== 4) {
+        onShowToast('⚠️ يرجى إدخال الرمز الحالي أولاً (4 أرقام)');
+        return;
+      }
+      const matches = await Storage.verifySavedPin(cleanCurrent);
+      if (!matches) {
+        const nextAttempts = pinFailedAttempts + 1;
+        setPinFailedAttempts(nextAttempts);
+        setCurrentPin('');
+        if (nextAttempts >= 5) {
+          setPinLockoutSeconds(30);
+          onShowToast('⏳ تم تجاوز 5 محاولات خاطئة، انتظر 30 ثانية');
+        } else {
+          onShowToast(`❌ الرمز الحالي غير صحيح (${nextAttempts}/5)`);
+        }
+        return;
+      }
+    }
     const cleanPin = savedPin.replace(/\D/g, '').slice(0, 4);
     if (cleanPin.length !== 4) {
-      onShowToast('⚠️ يرجى إدخال رمز PIN مكون من 4 أرقام');
+      onShowToast('⚠️ يرجى إدخال رمز PIN جديد مكون من 4 أرقام');
       return;
     }
     await Storage.setSavedPin(cleanPin);
+    setHasExistingPin(true);
+    setCurrentPin('');
     setSavedPin('');
+    setPinFailedAttempts(0);
+    setPinLockoutSeconds(0);
     onShowToast('✅ تم حفظ رمز الـ PIN الجديد بنجاح');
   };
 
@@ -705,23 +752,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-2 border-t border-amber-100 pt-2.5">
-              <label className="text-xs font-bold text-slate-600 whitespace-nowrap">تغيير رمز الـ PIN (4 أرقام):</label>
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={4}
-                value={savedPin}
-                placeholder="••••"
-                onChange={(e) => setSavedPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                className="w-24 rounded-xl border-2 border-amber-200 bg-amber-50/50 px-3 py-1 text-center text-sm font-black tracking-widest text-slate-800"
-              />
-              <button
-                onClick={() => void handlePinSave()}
-                className="rounded-xl bg-amber-500 px-3 py-1 text-xs font-black text-amber-950 hover:bg-amber-400 active:scale-95 transition"
-              >
-                حفظ الرمز
-              </button>
+            <div className="space-y-2 border-t border-amber-100 pt-2.5">
+              {hasExistingPin && (
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-bold text-slate-600 whitespace-nowrap">الرمز الحالي:</label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    disabled={pinLockoutSeconds > 0}
+                    value={currentPin}
+                    placeholder="••••"
+                    onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    className="w-24 rounded-xl border-2 border-amber-200 bg-amber-50/50 px-3 py-1 text-center text-sm font-black tracking-widest text-slate-800 disabled:opacity-45"
+                  />
+                </div>
+              )}
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-bold text-slate-600 whitespace-nowrap">
+                  {hasExistingPin ? 'الرمز الجديد (4 أرقام):' : 'إنشاء رمز PIN (4 أرقام):'}
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  disabled={pinLockoutSeconds > 0}
+                  value={savedPin}
+                  placeholder="••••"
+                  onChange={(e) => setSavedPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  className="w-24 rounded-xl border-2 border-amber-200 bg-amber-50/50 px-3 py-1 text-center text-sm font-black tracking-widest text-slate-800 disabled:opacity-45"
+                />
+                <button
+                  disabled={pinLockoutSeconds > 0}
+                  onClick={() => void handlePinSave()}
+                  className="rounded-xl bg-amber-500 px-3 py-1 text-xs font-black text-amber-950 hover:bg-amber-400 active:scale-95 transition disabled:opacity-45"
+                >
+                  {pinLockoutSeconds > 0 ? `${pinLockoutSeconds}ث` : 'حفظ الرمز'}
+                </button>
+              </div>
             </div>
           </div>
 
