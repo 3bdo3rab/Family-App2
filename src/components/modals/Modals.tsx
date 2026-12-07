@@ -23,7 +23,7 @@ import {
   normalizeIngredientKey,
   parseRecipeIngredients
 } from '../../utils/recipeUtils';
-import { convertDigits, useDisplayPrefs } from '../../utils/formatPrefs';
+import { convertDigits, getLocalISODate, useDisplayPrefs } from '../../utils/formatPrefs';
 import { isAdultAccountRole } from '../../utils/familyAccounts';
 import {
   X,
@@ -275,7 +275,7 @@ export const Modals: React.FC<ModalsProps> = ({
   const [memTitle, setMemTitle] = useState('');
   const [memChild, setMemChild] = useState(members[0]?.name || 'العيلة');
   const [memType, setMemType] = useState<MemoryType>('photo');
-  const [memDate, setMemDate] = useState(new Date().toISOString().slice(0, 10));
+  const [memDate, setMemDate] = useState(() => getLocalISODate());
   const [memDetails, setMemDetails] = useState('');
   const [memPhoto, setMemPhoto] = useState<string | undefined>();
   const [memAudioData, setMemAudioData] = useState<string | undefined>();
@@ -315,7 +315,7 @@ export const Modals: React.FC<ModalsProps> = ({
       setMemTitle(editingMemory.title || '');
       setMemChild(editingMemory.child || members[0]?.name || 'العيلة');
       setMemType(editingMemory.type || 'photo');
-      setMemDate(editingMemory.date || new Date().toISOString().slice(0, 10));
+      setMemDate(editingMemory.date || getLocalISODate());
       setMemDetails(editingMemory.details || '');
       setMemPhoto(editingMemory.photo);
       setMemAudioData(editingMemory.audioData);
@@ -325,7 +325,7 @@ export const Modals: React.FC<ModalsProps> = ({
       setMemTitle('');
       setMemChild(members[0]?.name || 'العيلة');
       setMemType('photo');
-      setMemDate(new Date().toISOString().slice(0, 10));
+      setMemDate(getLocalISODate());
       setMemDetails('');
       setMemPhoto(undefined);
       setMemAudioData(undefined);
@@ -396,7 +396,7 @@ export const Modals: React.FC<ModalsProps> = ({
   const [eventTitle, setEventTitle] = useState('');
   const [eventType, setEventType] = useState<EventType>(eventPresetType || 'health');
   const [eventChild, setEventChild] = useState('كل العيلة');
-  const [eventDate, setEventDate] = useState(eventPresetDate || new Date().toISOString().slice(0, 10));
+  const [eventDate, setEventDate] = useState(eventPresetDate || getLocalISODate());
   const [eventTime, setEventTime] = useState('');
   const [eventNotes, setEventNotes] = useState('');
   const [eventPhoto, setEventPhoto] = useState<string | undefined>();

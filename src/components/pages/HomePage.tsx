@@ -16,6 +16,7 @@ import { playMemoryAudio } from '../../utils/audioPlayer';
 import {
   formatDisplayDate,
   formatDisplayTime,
+  getLocalISODate,
   useDisplayPrefs
 } from '../../utils/formatPrefs';
 import { TagBadges } from '../common/MemberTagPicker';
@@ -487,7 +488,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       const fallbackDaily: DailyWeatherItem[] = Array.from({ length: 7 }).map((_, idx) => {
         const d = new Date(Date.now() + idx * 86400000);
         return {
-          date: d.toISOString().slice(0, 10),
+          date: getLocalISODate(d),
           dayName: idx === 0 ? 'اليوم' : idx === 1 ? 'غداً' : dayNamesAr[d.getDay()],
           icon: idx % 3 === 0 ? '☀️' : idx % 3 === 1 ? '⛅' : '🌤️',
           desc: idx % 3 === 0 ? 'صافي ومشمس' : idx % 3 === 1 ? 'غائم جزئياً' : 'ربيعي لطيف',

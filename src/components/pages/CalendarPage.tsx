@@ -17,6 +17,7 @@ import {
   formatDisplayTime,
   formatGregorianArabicDate,
   formatHijriArabicDate,
+  getLocalISODate,
   useDisplayPrefs
 } from '../../utils/formatPrefs';
 import {
@@ -49,7 +50,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   onDeleteEvent
 }) => {
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(() => getLocalISODate());
   const [customHolidays, setCustomHolidays] = useState<CustomHoliday[]>(() =>
     Storage.getCustomHolidays()
   );
@@ -74,7 +75,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const goToday = () => {
     const today = new Date();
     setCurrentDate(today);
-    setSelectedDate(today.toISOString().slice(0, 10));
+    setSelectedDate(getLocalISODate(today));
   };
 
   const toDateStr = (y: number, m: number, d: number) => {
@@ -263,7 +264,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   // Calendar math
   const firstDayIndex = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalISODate();
 
   const selectedDayItems = getDayItems(selectedDate);
   const selectedD = new Date(selectedDate + 'T12:00:00');

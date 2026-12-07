@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { ExpenseItem, ExpenseKind, TransactionPriority, WalletAccount } from '../../types';
 import { CalculatorKeypadModal } from '../common/CalculatorKeypadModal';
 import { computeWalletBalance, formatRecurrenceLabel } from '../modals/AddTransactionModal';
-import { formatDisplayDate, useDisplayPrefs } from '../../utils/formatPrefs';
+import { formatDisplayDate, getLocalISODate, useDisplayPrefs } from '../../utils/formatPrefs';
 import {
   Coins,
   Plus,
@@ -115,7 +115,7 @@ export const ExpensePage: React.FC<ExpensePageProps> = ({
   const [transferTargetId, setTransferTargetId] = useState<string>('');
   const [transferAmount, setTransferAmount] = useState<number>(0);
   const [transferNote, setTransferNote] = useState<string>('');
-  const [transferDate, setTransferDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [transferDate, setTransferDate] = useState<string>(() => getLocalISODate());
   const [transferTime, setTransferTime] = useState<string>(() => new Date().toTimeString().slice(0, 5));
   const [transferIsRecurring, setTransferIsRecurring] = useState<boolean>(false);
   const [showTransferKeypad, setShowTransferKeypad] = useState<boolean>(false);
@@ -967,7 +967,7 @@ export const ExpensePage: React.FC<ExpensePageProps> = ({
                     setTransferTargetId(firstOther?.id || '');
                     setTransferAmount(0);
                     setTransferNote('');
-                    setTransferDate(new Date().toISOString().slice(0, 10));
+                    setTransferDate(getLocalISODate());
                     setTransferTime(new Date().toTimeString().slice(0, 5));
                     setTransferIsRecurring(false);
                   }}

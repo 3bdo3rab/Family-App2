@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getLocalISODate } from '../../utils/formatPrefs';
 import { flutterCleanArchitectureFiles, FlutterCodeFile } from '../../data/flutterCleanArchitectureCode';
 import { HealthEvent, ShoppingItem } from '../../types';
 import { Storage } from '../../data/storage';
@@ -59,7 +60,7 @@ export const CleanArchitecturePage: React.FC<CleanArchitecturePageProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const dateStr = new Date().toISOString().slice(0, 10);
+    const dateStr = getLocalISODate();
     a.download = `family_notebook_backup_${dateStr}.json`;
     a.click();
     URL.revokeObjectURL(url);

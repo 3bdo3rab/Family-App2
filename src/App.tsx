@@ -74,7 +74,7 @@ import { FamilySyncModal } from './components/modals/FamilySyncModal';
 import { NotificationsModal, isNotificationForUser } from './components/modals/NotificationsModal';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
 import { ConfirmDialogHost, confirmDelete } from './components/common/ConfirmDialog';
-import { formatCurrentTimeNow, useDisplayPrefs, useGlobalNumeralSync } from './utils/formatPrefs';
+import { formatCurrentTimeNow, getLocalISODate, useDisplayPrefs, useGlobalNumeralSync } from './utils/formatPrefs';
 import { initNativeNotifications, sendNativeNotification, syncBusNotifications } from './utils/nativeNotifications';
 import { updateWidgetShopping } from './utils/androidWidgetBridge';
 import { addSyncLog } from './utils/syncLogger';
@@ -1832,7 +1832,7 @@ export default function App() {
           category: 'مصاريف المنزل',
           subcategory: target.title,
           note: periodNote,
-          date: now.toISOString().slice(0, 10),
+          date: getLocalISODate(now),
           time: now.toTimeString().slice(0, 5),
           walletId: wallets[0]?.id || 'wallet-monthly',
           payer: activeUser.name.split(' ')[0],
@@ -2449,7 +2449,7 @@ export default function App() {
   };
 
   const handleToggleVaccine = (id: string) => {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalISODate();
     const updated = vaccines.map((v) =>
       v.id === id
         ? { ...v, completed: !v.completed, dateCompleted: !v.completed ? todayStr : undefined }
@@ -2461,7 +2461,7 @@ export default function App() {
   };
 
   const handleScheduleVaccineInCalendar = (vaccine: VaccineRecord) => {
-    const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const nextWeek = getLocalISODate(new Date(Date.now() + 7 * 86400000));
     const newEvt: HealthEvent = {
       id: `evt-vac-${Date.now()}`,
       title: `موعد ${vaccine.vaccineName}`,
@@ -2576,7 +2576,7 @@ export default function App() {
     if (!fromWallet || !toWallet) return;
 
     const now = new Date();
-    const dateStr = date || now.toISOString().slice(0, 10);
+    const dateStr = date || getLocalISODate(now);
     const timeStr = time || now.toTimeString().slice(0, 5);
     const payer = activeUser.name.split(' ')[0];
     const baseTs = Date.now();
@@ -3289,7 +3289,7 @@ export default function App() {
             mergedItem.quantity ? ` (${mergedItem.quantity})` : ''
           }`,
           date:
-            existingIdx >= 0 ? expenses[existingIdx].date : now.toISOString().slice(0, 10),
+            existingIdx >= 0 ? expenses[existingIdx].date : getLocalISODate(now),
           time:
             existingIdx >= 0 ? expenses[existingIdx].time : now.toTimeString().slice(0, 5),
           walletId:
@@ -3515,7 +3515,7 @@ export default function App() {
   };
 
   const handleLogContact = (id: string, type: 'call' | 'visit' | 'message') => {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalISODate();
     const updated = relatives.map((r) =>
       r.id === id ? { ...r, lastContactDate: todayStr, lastContactType: type } : r
     );
@@ -3875,7 +3875,7 @@ export default function App() {
             onSignOutCloud={authUser ? handleSignOutCloud : undefined}
             notificationCount={
               unreadMyNotifications.length +
-              events.filter((e) => e.date === new Date().toISOString().slice(0, 10)).length
+              events.filter((e) => e.date === getLocalISODate()).length
             }
             onOpenNotifications={() => setShowNotificationsModal(true)}
           />
@@ -4031,7 +4031,7 @@ export default function App() {
         onClose={() => setShowNotificationsModal(false)}
         activeUser={activeUser}
         notifications={notifications}
-        todayEvents={events.filter((e) => e.date === new Date().toISOString().slice(0, 10))}
+        todayEvents={events.filter((e) => e.date === getLocalISODate())}
         onOpenNotification={handleOpenNotification}
         onMarkAllRead={handleMarkAllNotificationsRead}
         onDeleteNotification={handleDeleteNotification}

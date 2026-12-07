@@ -18,7 +18,8 @@ import {
   formatDisplayDate,
   formatDisplayTime,
   formatGregorianArabicDate,
-  formatHijriArabicDate
+  formatHijriArabicDate,
+  getLocalISODate
 } from '../../utils/formatPrefs';
 import {
   X,
@@ -212,7 +213,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `family-notebook-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `family-notebook-backup-${getLocalISODate()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     onShowToast('📦 تم تنزيل ملف النسخة الاحتياطية بنجاح');

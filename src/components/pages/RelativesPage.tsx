@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getLocalISODate } from '../../utils/formatPrefs';
 import { RelativeMember, RelativeSide } from '../../types';
 import {
   HeartHandshake,
@@ -118,7 +119,7 @@ export const RelativesPage: React.FC<RelativesPageProps> = ({
         birthday: birthday || undefined,
         emoji,
         notes: notes.trim() || undefined,
-        lastContactDate: new Date().toISOString().slice(0, 10),
+        lastContactDate: getLocalISODate(),
         lastContactType: 'call'
       });
       onShowToast(`تمت إضافة ${name} إلى قائمة الأقارب ♡`);

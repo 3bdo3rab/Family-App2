@@ -14,7 +14,7 @@ import {
   X,
   Camera
 } from 'lucide-react';
-import { formatDisplayDate, formatDisplayTime, useDisplayPrefs } from '../../utils/formatPrefs';
+import { formatDisplayDate, formatDisplayTime, getLocalISODate, useDisplayPrefs } from '../../utils/formatPrefs';
 
 interface HealthPageProps {
   events: HealthEvent[];
@@ -56,11 +56,11 @@ export const HealthPage: React.FC<HealthPageProps> = ({
   const [ageMonths, setAgeMonths] = useState<string>('12');
   const [weightKg, setWeightKg] = useState<string>('9.8');
   const [heightCm, setHeightCm] = useState<string>('76');
-  const [growthDate, setGrowthDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [growthDate, setGrowthDate] = useState<string>(() => getLocalISODate());
   const [growthNotes, setGrowthNotes] = useState<string>('');
 
   const healthEvents = events.filter((e) => e.type === 'health' || e.type === 'medicine');
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalISODate();
 
   const upcomingList = healthEvents
     .filter((e) => e.date >= todayStr)

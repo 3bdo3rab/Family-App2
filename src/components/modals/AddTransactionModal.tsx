@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getLocalISODate } from '../../utils/formatPrefs';
 import {
   ExpenseCategoryDef,
   ExpenseItem,
@@ -198,7 +199,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [selectedSubcategory, setSelectedSubcategory] = useState<string | undefined>(undefined);
   const [selectedWalletId, setSelectedWalletId] = useState<string>(wallets[0]?.id || 'wallet-monthly');
   const [note, setNote] = useState<string>('');
-  const [date, setDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState<string>(() => getLocalISODate());
   const [time, setTime] = useState<string>(() =>
     new Date().toTimeString().slice(0, 5)
   );
@@ -258,7 +259,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setSelectedSubcategory(editingTransaction.subcategory);
       setSelectedWalletId(editingTransaction.walletId || wallets[0]?.id || 'wallet-monthly');
       setNote(editingTransaction.note || '');
-      setDate(editingTransaction.date || new Date().toISOString().slice(0, 10));
+      setDate(editingTransaction.date || getLocalISODate());
       setTime(editingTransaction.time || new Date().toTimeString().slice(0, 5));
       setShowMoreDetails(
         Boolean(
@@ -297,7 +298,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setSelectedSubcategory(undefined);
       setSelectedWalletId(presetOptions?.walletId || wallets[0]?.id || 'wallet-monthly');
       setNote('');
-      setDate(new Date().toISOString().slice(0, 10));
+      setDate(getLocalISODate());
       setTime(new Date().toTimeString().slice(0, 5));
       setShowMoreDetails(false);
       setPhoto(undefined);
