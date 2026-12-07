@@ -62,6 +62,8 @@ const KEYS = {
   SHOPPING: 'familyNotebookShopping',
   SAVED: 'familyNotebookSaved',
   SAVED_PIN: 'familyNotebookSavedPin',
+  SAVED_PIN_HASH: 'familyNotebookSavedPinHash',
+  SAVED_PIN_SALT: 'familyNotebookSavedPinSalt',
   SAVED_LOCKED: 'familyNotebookSavedLocked',
   WIRDS: 'familyNotebookWird',
   GROWTH: 'familyNotebookGrowth',
@@ -292,11 +294,55 @@ export const Storage = {
     safeSet(KEYS.SAVED, saved);
   },
 
+  // NOTE: UI lock only — protects SavedPage behind a PIN gate, NOT data encryption at rest.
   getSavedPin(): string {
-    return localStorage.getItem(KEYS.SAVED_PIN) || '1234';
+    return '';
   },
-  setSavedPin(pin: string): void {
-    localStorage.setItem(KEYS.SAVED_PIN, pin);
+  hasSavedPin(): boolean {
+    return Boolean(
+      localStorage.getItem(KEYS.SAVED_PIN_HASH) || localStorage.getItem(KEYS.SAVED_PIN)
+    );
+  },
+  async migrateLegacySavedPin(): Promise<boolean> {
+    const legacyPin = localStorage.getItem(KEYS.SAVED_PIN);
+    if (legacyPin !== null) {
+      if (/^\d{4}$/.test(legacyPin) && !localStorage.getItem(KEYS.SAVED_PIN_HASH)) {
+        await this.setSavedPin(legacyPin);
+      } else {
+        localStorage.removeItem(KEYS.SAVED_PIN);
+      }
+    }
+    return Boolean(localStorage.getItem(KEYS.SAVED_PIN_HASH));
+  },
+  async setSavedPin(pin: string): Promise<void> {
+    let salt = localStorage.getItem(KEYS.SAVED_PIN_SALT);
+    if (!salt) {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      salt = Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      localStorage.setItem(KEYS.SAVED_PIN_SALT, salt);
+    }
+    const data = new TextEncoder().encode(`${salt}:${pin}`);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    const hashHex = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    localStorage.setItem(KEYS.SAVED_PIN_HASH, hashHex);
+    localStorage.removeItem(KEYS.SAVED_PIN);
+  },
+  async verifySavedPin(pin: string): Promise<boolean> {
+    await this.migrateLegacySavedPin();
+    const storedHash = localStorage.getItem(KEYS.SAVED_PIN_HASH);
+    const salt = localStorage.getItem(KEYS.SAVED_PIN_SALT);
+    if (!storedHash || !salt) return false;
+    const data = new TextEncoder().encode(`${salt}:${pin}`);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    const candidateHex = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    return candidateHex === storedHash;
   },
 
   getIsSavedLocked(): boolean {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { SavedItem, FamilyMember, SavedType } from '../../types';
 import { Storage } from '../../data/storage';
 import {
@@ -6,8 +6,6 @@ import {
   Plus,
   Filter,
   Lock,
-  Unlock,
-  Fingerprint,
   KeyRound,
   ShieldCheck
 } from 'lucide-react';
@@ -48,14 +46,35 @@ export const SavedPage: React.FC<SavedPageProps> = ({
   const [childFilter, setChildFilter] = useState('العيلة');
   const [typeFilter, setTypeFilter] = useState('all');
 
-  // Security PIN & Biometric Lock State
+  // NOTE: UI lock only — protects SavedPage behind a PIN gate, NOT data encryption at rest.
+  const [hasPin, setHasPin] = useState<boolean>(() => Storage.hasSavedPin());
   const [isLocked, setIsLocked] = useState<boolean>(() => Storage.getIsSavedLocked());
-  const [storedPin, setStoredPin] = useState<string>(() => Storage.getSavedPin());
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
-  const [scanningBio, setScanningBio] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
   const [showChangePin, setShowChangePin] = useState(false);
   const [newPinValue, setNewPinValue] = useState('');
+
+  useEffect(() => {
+    void Storage.migrateLegacySavedPin().then((exists) => {
+      setHasPin(exists);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return;
+    const timer = window.setTimeout(() => {
+      setLockoutSeconds((prev) => {
+        if (prev <= 1) {
+          setFailedAttempts(0);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [lockoutSeconds]);
 
   const filtered = savedItems.filter((s) => {
     const matchChild = childFilter === 'العيلة' || s.child === childFilter;
@@ -64,57 +83,97 @@ export const SavedPage: React.FC<SavedPageProps> = ({
   });
 
   const handleLockVault = () => {
+    if (!hasPin) {
+      setShowChangePin(true);
+      onShowToast('أنشئي رمز حماية من 4 أرقام أولاً');
+      return;
+    }
     setIsLocked(true);
     Storage.setIsSavedLocked(true);
     setPinInput('');
+    setPinError(false);
     onShowToast('🔒 تم قفل المحفوظات الحساسة');
   };
 
-  const handlePinDigit = (digit: string) => {
-    if (pinInput.length >= 4) return;
+  const handlePinDigit = async (digit: string) => {
+    if (lockoutSeconds > 0 || pinInput.length >= 4) return;
     const next = pinInput + digit;
     setPinInput(next);
     setPinError(false);
 
     if (next.length === 4) {
-      if (next === storedPin) {
+      const ok = await Storage.verifySavedPin(next);
+      if (ok) {
         setIsLocked(false);
         Storage.setIsSavedLocked(false);
         setPinInput('');
+        setFailedAttempts(0);
+        setLockoutSeconds(0);
         onShowToast('🔓 تم فتح المحفوظات بنجاح');
       } else {
+        const nextAttempts = failedAttempts + 1;
+        setFailedAttempts(nextAttempts);
         setPinError(true);
+        if (nextAttempts >= 5) {
+          setLockoutSeconds(30);
+        }
         setTimeout(() => setPinInput(''), 500);
       }
     }
   };
 
-  const handleBiometricUnlock = () => {
-    setScanningBio(true);
-    if (navigator.vibrate) navigator.vibrate(30);
-    setTimeout(() => {
-      setScanningBio(false);
-      setIsLocked(false);
-      Storage.setIsSavedLocked(false);
-      onShowToast('🔓 تم التحقق من بصمة الإصبع بنجاح');
-    }, 650);
-  };
-
-  const handleSaveNewPin = (e: React.FormEvent) => {
+  const handleSaveNewPin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPinValue.length !== 4 || !/^\d{4}$/.test(newPinValue)) {
       onShowToast('الرجاء إدخال رمز مكون من ٤ أرقام');
       return;
     }
-    setStoredPin(newPinValue);
-    Storage.setSavedPin(newPinValue);
+    await Storage.setSavedPin(newPinValue);
+    setHasPin(true);
     setShowChangePin(false);
     setNewPinValue('');
-    onShowToast(`✅ تم تحديث رمز الحماية إلى ${newPinValue}`);
+    if (isLocked) {
+      setIsLocked(false);
+      Storage.setIsSavedLocked(false);
+    }
+    onShowToast('✅ تم حفظ رمز الحماية بنجاح');
   };
 
-  // Locked Biometric / PIN Gate Screen
-  if (isLocked) {
+  // First-time setup or Locked PIN Gate Screen
+  if (isLocked || !hasPin) {
+    if (!hasPin) {
+      return (
+        <div className="mx-auto max-w-md rounded-[28px] border-4 border-white bg-[#fffaf0] p-6 sm:p-8 text-center shadow-[0_0_0_1px_#e9dec4,0_14px_30px_rgba(120,95,40,0.14)] space-y-5 my-4">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-purple-100 text-purple-700 shadow-inner">
+            <ShieldCheck className="h-8 w-8" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="font-display text-xl font-black text-[#1553b8]">
+              إنشاء رمز حماية للمحفوظات
+            </h2>
+            <p className="text-xs font-bold text-slate-500">
+              عند أول استخدام، أنشئي رمزاً شخصياً مكوناً من ٤ أرقام لقفل قسم المحفوظات.
+            </p>
+          </div>
+          <form onSubmit={handleSaveNewPin} className="space-y-3">
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={newPinValue}
+              onChange={(e) => setNewPinValue(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="••••"
+              className="mx-auto block w-36 rounded-2xl border-2 border-purple-300 bg-white px-4 py-2.5 text-center text-lg font-black tracking-[0.4em] text-slate-800 outline-none tabular-nums"
+              dir="ltr"
+            />
+            <button type="submit" className="toy-btn toy-btn-purple w-full py-2.5 text-xs">
+              حفظ الرمز وفتح المحفوظات
+            </button>
+          </form>
+        </div>
+      );
+    }
+
     return (
       <div className="mx-auto max-w-md rounded-[28px] border-4 border-white bg-[#fffaf0] p-6 sm:p-8 text-center shadow-[0_0_0_1px_#e9dec4,0_14px_30px_rgba(120,95,40,0.14)] space-y-6 my-4">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-purple-100 text-purple-700 shadow-inner">
@@ -126,7 +185,7 @@ export const SavedPage: React.FC<SavedPageProps> = ({
             قسم المحفوظات محمي 🔒
           </h2>
           <p className="text-xs font-bold text-slate-500">
-            الوثائق العائلية والبطاقات الطبية محمية. أدخلي الرمز (الافتراضي: <span className="tabular-nums font-black">{storedPin}</span>) أو استخدمي البصمة.
+            الوثائق العائلية والبطاقات الطبية مقفلة. أدخلي رمز الـ PIN للمتابعة.
           </p>
         </div>
 
@@ -149,8 +208,16 @@ export const SavedPage: React.FC<SavedPageProps> = ({
           })}
         </div>
 
-        {pinError && (
-          <p className="text-xs font-black text-red-600">رمز PIN غير صحيح، جربي مرة ثانية</p>
+        {lockoutSeconds > 0 ? (
+          <p className="text-xs font-black text-red-600">
+            تم تجاوز المحاولات المسموحة. يرجى الانتظار {lockoutSeconds} ثانية
+          </p>
+        ) : (
+          pinError && (
+            <p className="text-xs font-black text-red-600">
+              رمز PIN غير صحيح ({failedAttempts}/5)، جربي مرة ثانية
+            </p>
+          )
         )}
 
         {/* Numeric Keypad */}
@@ -158,42 +225,34 @@ export const SavedPage: React.FC<SavedPageProps> = ({
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
             <button
               key={digit}
-              onClick={() => handlePinDigit(digit)}
-              className="h-12 rounded-2xl border-2 border-[#e9dec4] bg-white font-display text-lg font-black text-slate-800 shadow-sm hover:bg-blue-50 active:scale-95 transition tabular-nums"
+              disabled={lockoutSeconds > 0}
+              onClick={() => void handlePinDigit(digit)}
+              className="h-12 rounded-2xl border-2 border-[#e9dec4] bg-white font-display text-lg font-black text-slate-800 shadow-sm hover:bg-blue-50 active:scale-95 transition tabular-nums disabled:opacity-40"
             >
               {digit}
             </button>
           ))}
           <button
+            disabled={lockoutSeconds > 0}
             onClick={() => setPinInput('')}
-            className="h-12 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-black text-slate-500 hover:bg-slate-100"
+            className="h-12 rounded-2xl border border-slate-200 bg-slate-50 text-xs font-black text-slate-500 hover:bg-slate-100 disabled:opacity-40"
           >
             مسح
           </button>
           <button
-            onClick={() => handlePinDigit('0')}
-            className="h-12 rounded-2xl border-2 border-[#e9dec4] bg-white font-display text-lg font-black text-slate-800 shadow-sm hover:bg-blue-50 active:scale-95 transition tabular-nums"
+            disabled={lockoutSeconds > 0}
+            onClick={() => void handlePinDigit('0')}
+            className="h-12 rounded-2xl border-2 border-[#e9dec4] bg-white font-display text-lg font-black text-slate-800 shadow-sm hover:bg-blue-50 active:scale-95 transition tabular-nums disabled:opacity-40"
           >
             0
           </button>
           <button
-            onClick={handleBiometricUnlock}
-            className="h-12 rounded-2xl border-2 border-purple-300 bg-purple-50 flex items-center justify-center text-purple-700 hover:bg-purple-100 active:scale-95 transition"
-            title="فتح بالبصمة"
+            disabled={lockoutSeconds > 0}
+            onClick={() => setPinInput((prev) => prev.slice(0, -1))}
+            className="h-12 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-black text-slate-500 hover:bg-slate-100 disabled:opacity-40"
+            title="حذف رقم"
           >
-            <Fingerprint className={`h-6 w-6 ${scanningBio ? 'animate-ping' : ''}`} />
-          </button>
-        </div>
-
-        {/* Biometric Fast Button */}
-        <div className="pt-2">
-          <button
-            onClick={handleBiometricUnlock}
-            disabled={scanningBio}
-            className="toy-btn toy-btn-purple w-full py-2.5 text-xs"
-          >
-            <Fingerprint className="h-4 w-4" />
-            <span>{scanningBio ? 'جاري مسح بصمة الإصبع...' : 'فتح سريع ببصمة الإصبع (Biometrics)'}</span>
+            ⌫
           </button>
         </div>
       </div>
@@ -210,7 +269,7 @@ export const SavedPage: React.FC<SavedPageProps> = ({
             محفوظات ووثائق العيلة
           </h2>
           <p className="text-xs font-bold text-[#7b8496]">
-            صور الأدوية، الوثائق، الضمانات، وأرقام الطوارئ مع حماية البصمة ورمز PIN
+            صور الأدوية، الوثائق، الضمانات، وأرقام الطوارئ مع قفل برمز PIN
           </p>
         </div>
 
@@ -220,7 +279,7 @@ export const SavedPage: React.FC<SavedPageProps> = ({
             className="toy-btn toy-btn-secondary text-xs py-2 px-3"
           >
             <KeyRound className="h-3.5 w-3.5 text-purple-600" />
-            <span>رمز PIN ({storedPin})</span>
+            <span>تغيير رمز PIN</span>
           </button>
 
           <button
@@ -249,11 +308,12 @@ export const SavedPage: React.FC<SavedPageProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <input
-              type="text"
+              type="password"
+              inputMode="numeric"
               maxLength={4}
               value={newPinValue}
               onChange={(e) => setNewPinValue(e.target.value.replace(/\D/g, ''))}
-              placeholder="مثلاً: 2026"
+              placeholder="••••"
               className="w-28 rounded-xl border border-purple-300 bg-white px-3 py-1.5 text-center text-xs font-black text-slate-800 outline-none tabular-nums"
               dir="ltr"
             />

@@ -90,7 +90,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
   const [timeFormat, setTimeFormat] = useState<TimeFormat>(() => Storage.getTimeFormat());
   const [isSavedLocked, setIsSavedLocked] = useState<boolean>(() => Storage.getIsSavedLocked());
-  const [savedPin, setSavedPin] = useState<string>(() => Storage.getSavedPin());
+  const [savedPin, setSavedPin] = useState<string>('');
   const [showBudgetKeypad, setShowBudgetKeypad] = useState<boolean>(false);
   const [adhanEnabled, setAdhanEnabled] = useState<boolean>(() => Storage.getAdhanEnabled());
   const [notifSettings, setNotifSettings] = useState<NotificationSettings>(() =>
@@ -188,14 +188,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onShowToast(next ? '🔒 تم تفعيل قفل المحفوظات برمز PIN والبصمة' : '🔓 تم إيقاف قفل المحفوظات');
   };
 
-  const handlePinSave = () => {
+  const handlePinSave = async () => {
     const cleanPin = savedPin.replace(/\D/g, '').slice(0, 4);
     if (cleanPin.length !== 4) {
       onShowToast('⚠️ يرجى إدخال رمز PIN مكون من 4 أرقام');
       return;
     }
-    setSavedPin(cleanPin);
-    Storage.setSavedPin(cleanPin);
+    await Storage.setSavedPin(cleanPin);
+    setSavedPin('');
     onShowToast('✅ تم حفظ رمز الـ PIN الجديد بنجاح');
   };
 
@@ -705,16 +705,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2 border-t border-amber-100 pt-2.5">
-              <label className="text-xs font-bold text-slate-600 whitespace-nowrap">رمز الـ PIN (4 أرقام):</label>
+              <label className="text-xs font-bold text-slate-600 whitespace-nowrap">تغيير رمز الـ PIN (4 أرقام):</label>
               <input
-                type="text"
+                type="password"
+                inputMode="numeric"
                 maxLength={4}
                 value={savedPin}
+                placeholder="••••"
                 onChange={(e) => setSavedPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 className="w-24 rounded-xl border-2 border-amber-200 bg-amber-50/50 px-3 py-1 text-center text-sm font-black tracking-widest text-slate-800"
               />
               <button
-                onClick={handlePinSave}
+                onClick={() => void handlePinSave()}
                 className="rounded-xl bg-amber-500 px-3 py-1 text-xs font-black text-amber-950 hover:bg-amber-400 active:scale-95 transition"
               >
                 حفظ الرمز
