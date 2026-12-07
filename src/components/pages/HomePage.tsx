@@ -1051,7 +1051,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               🔒
             </div>
             <h4 className="mt-3 text-sm font-black text-[#1553b8]">المحفوظات المحمية</h4>
-            <p className="text-[11px] font-bold text-[#7b8496] leading-relaxed">قفل بالبصمة وPIN للوثائق والأدوية</p>
+            <p className="text-[11px] font-bold text-[#7b8496] leading-relaxed">محمية برمز PIN للوثائق والأدوية</p>
           </button>
 
           <button

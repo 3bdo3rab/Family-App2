@@ -191,7 +191,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const next = !isSavedLocked;
     setIsSavedLocked(next);
     Storage.setIsSavedLocked(next);
-    onShowToast(next ? '🔒 تم تفعيل قفل المحفوظات برمز PIN والبصمة' : '🔓 تم إيقاف قفل المحفوظات');
+    onShowToast(next ? '🔒 تم تفعيل قفل المحفوظات برمز PIN' : '🔓 تم إيقاف قفل المحفوظات');
   };
 
   useEffect(() => {
@@ -736,7 +736,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <Unlock className="h-5 w-5 text-slate-500" />
                 )}
                 <div>
-                  <h4 className="text-sm font-black text-slate-800">حماية قسم المحفوظات (PIN + بصمة)</h4>
+                  <h4 className="text-sm font-black text-slate-800">حماية قسم المحفوظات (رمز PIN)</h4>
                   <p className="text-[11px] font-bold text-slate-500">قفل الوثائق والأوراق العائلية المهمة</p>
                 </div>
               </div>

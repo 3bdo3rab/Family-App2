@@ -81,7 +81,7 @@ export const HomeAffairsPage: React.FC<HomeAffairsPageProps> = ({
     {
       id: 'محفوظات' as AppTab,
       title: 'المحفوظات والوثائق المهمة',
-      desc: 'دفتر العائلة، الأوراق الثبوتية، محمية برمز PIN والبصمة',
+      desc: 'دفتر العائلة، الأوراق الثبوتية، محمية برمز PIN',
       emoji: '🔐',
       badge: 'آمن',
       bgGradient: 'from-[#a07cf0] to-[#7a4fd6]',
