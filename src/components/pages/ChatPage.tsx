@@ -7,8 +7,6 @@ import {
   MessageCircle,
   Send,
   AtSign,
-  Mic,
-  Square,
   Play,
   Pin,
   Smile,
@@ -46,13 +44,10 @@ export const ChatPage: React.FC<ChatPageProps> = ({
   const [showTagMenu, setShowTagMenu] = useState(false);
   const [showQuickPresets, setShowQuickPresets] = useState(false);
   const [showEmojiPickerForMsgId, setShowEmojiPickerForMsgId] = useState<string | null>(null);
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(0);
   const [playingAudioMsgId, setPlayingAudioMsgId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const timerRef = useRef<number | null>(null);
 
   // Auto scroll to latest message
   useEffect(() => {
@@ -171,29 +166,6 @@ export const ChatPage: React.FC<ChatPageProps> = ({
     Storage.setChatMessages(updated);
     const target = updated.find((m) => m.id === msgId);
     onShowToast(target?.isPinned ? '📌 تم تثبيت الإعلان في أعلى المحادثة' : 'تم إلغاء التثبيت');
-  };
-
-  // Voice recording simulation
-  const handleStartRecording = () => {
-    setIsRecording(true);
-    setRecordSeconds(0);
-    timerRef.current = window.setInterval(() => {
-      setRecordSeconds((s) => s + 1);
-    }, 1000);
-  };
-
-  const handleStopAndSendVoice = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    setIsRecording(false);
-    const durationStr = `0:0${Math.max(3, recordSeconds)}`;
-    handleSendMessage('🎙️ تسجيل صوتي من العيلة', 'synth-baby-word', durationStr);
-    onShowToast('تم إرسال التسجيل الصوتي ♡');
-  };
-
-  const handleCancelRecording = () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    setIsRecording(false);
-    setRecordSeconds(0);
   };
 
   // Play audio in message
@@ -459,106 +431,68 @@ export const ChatPage: React.FC<ChatPageProps> = ({
 
       {/* WhatsApp-style Bottom Composer Bar */}
       <div className="bg-[#efe7d6] px-2.5 py-2 shrink-0">
-        {isRecording ? (
-          <div className="flex items-center justify-between rounded-full border border-red-300 bg-red-50 px-3.5 py-2 animate-pulse">
-            <div className="flex items-center gap-2 text-red-600 font-black text-xs">
-              <span className="h-2.5 w-2.5 rounded-full bg-red-600" />
-              <span>تسجيل صوتي...</span>
-              <span className="tabular-nums text-xs font-black">0:0{recordSeconds}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCancelRecording}
-                className="rounded-full border border-red-200 bg-white px-3 py-1 text-[11px] font-black text-red-700"
-              >
-                إلغاء
-              </button>
-              <button
-                type="button"
-                onClick={handleStopAndSendVoice}
-                className="flex items-center gap-1 rounded-full bg-red-600 px-3.5 py-1 text-[11px] font-black text-white shadow-sm"
-              >
-                <Square className="h-3 w-3 fill-current" />
-                <span>إرسال</span>
-              </button>
-            </div>
+        <div className="flex items-center gap-2">
+          {/* Pill Input Container */}
+          <div className="flex flex-1 items-center gap-1 rounded-full border border-[#e2d6bc] bg-white px-2.5 py-1 shadow-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuickPresets((v) => !v);
+                setShowTagMenu(false);
+              }}
+              title="ردود سريعة"
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+                showQuickPresets ? 'bg-amber-100 text-amber-700' : 'text-slate-400 hover:text-amber-600'
+              }`}
+            >
+              <Sparkles className="h-4 w-4" />
+            </button>
+
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={inputText}
+              onChange={(e) => {
+                setInputText(e.target.value);
+                if (e.target.value.endsWith('@')) {
+                  setShowTagMenu(true);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendMessage();
+                }
+              }}
+              placeholder="اكتب رسالة..."
+              className="flex-1 resize-none bg-transparent py-1.5 text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none"
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowTagMenu((v) => !v);
+                setShowQuickPresets(false);
+              }}
+              title="إضافة تاغ (@)"
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
+                showTagMenu ? 'bg-blue-100 text-[#1553b8]' : 'text-slate-400 hover:text-[#1553b8]'
+              }`}
+            >
+              <AtSign className="h-4 w-4" />
+            </button>
           </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            {/* Pill Input Container */}
-            <div className="flex flex-1 items-center gap-1 rounded-full border border-[#e2d6bc] bg-white px-2.5 py-1 shadow-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowQuickPresets((v) => !v);
-                  setShowTagMenu(false);
-                }}
-                title="ردود سريعة"
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
-                  showQuickPresets ? 'bg-amber-100 text-amber-700' : 'text-slate-400 hover:text-amber-600'
-                }`}
-              >
-                <Sparkles className="h-4 w-4" />
-              </button>
 
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                value={inputText}
-                onChange={(e) => {
-                  setInputText(e.target.value);
-                  if (e.target.value.endsWith('@')) {
-                    setShowTagMenu(true);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSendMessage();
-                  }
-                }}
-                placeholder="اكتب رسالة..."
-                className="flex-1 resize-none bg-transparent py-1.5 text-xs sm:text-sm font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none"
-              />
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowTagMenu((v) => !v);
-                  setShowQuickPresets(false);
-                }}
-                title="إضافة تاغ (@)"
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition ${
-                  showTagMenu ? 'bg-blue-100 text-[#1553b8]' : 'text-slate-400 hover:text-[#1553b8]'
-                }`}
-              >
-                <AtSign className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Smart WhatsApp-style Mic OR Send Circle Button */}
-            {inputText.trim() ? (
-              <button
-                type="button"
-                onClick={() => handleSendMessage()}
-                aria-label="إرسال"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1f6fe0] text-white shadow-md transition hover:bg-[#1553b8] active:scale-95"
-              >
-                <Send className="h-5 w-5 ml-0.5" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleStartRecording}
-                aria-label="تسجيل رسالة صوتية"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1f6fe0] text-white shadow-md transition hover:bg-[#1553b8] active:scale-95"
-              >
-                <Mic className="h-5 w-5" />
-              </button>
-            )}
-          </div>
-        )}
+          <button
+            type="button"
+            disabled={!inputText.trim()}
+            onClick={() => handleSendMessage()}
+            aria-label="إرسال"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1f6fe0] text-white shadow-md transition hover:bg-[#1553b8] active:scale-95 disabled:opacity-45"
+          >
+            <Send className="h-5 w-5 ml-0.5" />
+          </button>
+        </div>
       </div>
     </div>
   );
