@@ -94,8 +94,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [hasExistingPin, setHasExistingPin] = useState<boolean>(() => Storage.hasSavedPin());
   const [currentPin, setCurrentPin] = useState<string>('');
   const [savedPin, setSavedPin] = useState<string>('');
-  const [pinFailedAttempts, setPinFailedAttempts] = useState<number>(0);
-  const [pinLockoutSeconds, setPinLockoutSeconds] = useState<number>(0);
+  const [pinFailedAttempts, setPinFailedAttempts] = useState<number>(() =>
+    Storage.getSavedPinFailedAttempts()
+  );
+  const [pinLockoutSeconds, setPinLockoutSeconds] = useState<number>(() =>
+    Storage.getSavedPinLockoutSeconds()
+  );
   const [showBudgetKeypad, setShowBudgetKeypad] = useState<boolean>(false);
   const [adhanEnabled, setAdhanEnabled] = useState<boolean>(() => Storage.getAdhanEnabled());
   const [notifSettings, setNotifSettings] = useState<NotificationSettings>(() =>
@@ -113,6 +117,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     setSyncLogs(getSyncLogs());
+    setPinFailedAttempts(Storage.getSavedPinFailedAttempts());
+    setPinLockoutSeconds(Storage.getSavedPinLockoutSeconds());
     void Storage.migrateLegacySavedPin().then((exists) => setHasExistingPin(exists));
     const unsub = subscribeSyncLogs(() => setSyncLogs(getSyncLogs()));
     const onOnline = () => setIsOnline(true);
@@ -197,20 +203,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (pinLockoutSeconds <= 0) return;
     const t = window.setTimeout(() => {
-      setPinLockoutSeconds((prev) => {
-        if (prev <= 1) {
-          setPinFailedAttempts(0);
-          return 0;
-        }
-        return prev - 1;
-      });
+      const remaining = Storage.getSavedPinLockoutSeconds();
+      if (remaining <= 0) {
+        Storage.clearSavedPinLockout();
+        setPinFailedAttempts(0);
+        setPinLockoutSeconds(0);
+      } else {
+        setPinLockoutSeconds(remaining);
+      }
     }, 1000);
     return () => window.clearTimeout(t);
   }, [pinLockoutSeconds]);
 
   const handlePinSave = async () => {
-    if (pinLockoutSeconds > 0) {
-      onShowToast(`⏳ يرجى الانتظار ${pinLockoutSeconds} ثانية قبل المحاولة مجدداً`);
+    const activeLockout = Storage.getSavedPinLockoutSeconds();
+    if (activeLockout > 0) {
+      setPinLockoutSeconds(activeLockout);
+      onShowToast(`⏳ يرجى الانتظار ${activeLockout} ثانية قبل المحاولة مجدداً`);
       return;
     }
     if (hasExistingPin) {
@@ -221,14 +230,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       }
       const matches = await Storage.verifySavedPin(cleanCurrent);
       if (!matches) {
-        const nextAttempts = pinFailedAttempts + 1;
-        setPinFailedAttempts(nextAttempts);
+        const res = Storage.recordSavedPinFailedAttempt();
+        setPinFailedAttempts(res.failedAttempts);
         setCurrentPin('');
-        if (nextAttempts >= 5) {
-          setPinLockoutSeconds(30);
+        if (res.lockoutSeconds > 0) {
+          setPinLockoutSeconds(res.lockoutSeconds);
           onShowToast('⏳ تم تجاوز 5 محاولات خاطئة، انتظر 30 ثانية');
         } else {
-          onShowToast(`❌ الرمز الحالي غير صحيح (${nextAttempts}/5)`);
+          onShowToast(`❌ الرمز الحالي غير صحيح (${res.failedAttempts}/5)`);
         }
         return;
       }
@@ -239,6 +248,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       return;
     }
     await Storage.setSavedPin(cleanPin);
+    Storage.clearSavedPinLockout();
     setHasExistingPin(true);
     setCurrentPin('');
     setSavedPin('');

@@ -64,6 +64,8 @@ const KEYS = {
   SAVED_PIN: 'familyNotebookSavedPin',
   SAVED_PIN_HASH: 'familyNotebookSavedPinHash',
   SAVED_PIN_SALT: 'familyNotebookSavedPinSalt',
+  SAVED_PIN_ATTEMPTS: 'familyNotebookSavedPinAttempts',
+  SAVED_PIN_LOCKOUT_UNTIL: 'familyNotebookSavedPinLockoutUntil',
   SAVED_LOCKED: 'familyNotebookSavedLocked',
   WIRDS: 'familyNotebookWird',
   GROWTH: 'familyNotebookGrowth',
@@ -343,6 +345,36 @@ export const Storage = {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
     return candidateHex === storedHash;
+  },
+  getSavedPinLockoutSeconds(): number {
+    const until = Number(localStorage.getItem(KEYS.SAVED_PIN_LOCKOUT_UNTIL) || 0);
+    if (!Number.isFinite(until) || until <= Date.now()) return 0;
+    return Math.ceil((until - Date.now()) / 1000);
+  },
+  getSavedPinFailedAttempts(): number {
+    const until = Number(localStorage.getItem(KEYS.SAVED_PIN_LOCKOUT_UNTIL) || 0);
+    if (until > 0 && until <= Date.now()) {
+      localStorage.removeItem(KEYS.SAVED_PIN_LOCKOUT_UNTIL);
+      localStorage.removeItem(KEYS.SAVED_PIN_ATTEMPTS);
+      return 0;
+    }
+    const n = Number(localStorage.getItem(KEYS.SAVED_PIN_ATTEMPTS) || 0);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  },
+  recordSavedPinFailedAttempt(): { failedAttempts: number; lockoutSeconds: number } {
+    const nextAttempts = this.getSavedPinFailedAttempts() + 1;
+    localStorage.setItem(KEYS.SAVED_PIN_ATTEMPTS, String(nextAttempts));
+    let lockoutSeconds = 0;
+    if (nextAttempts >= 5) {
+      const lockoutUntil = Date.now() + 30000;
+      localStorage.setItem(KEYS.SAVED_PIN_LOCKOUT_UNTIL, String(lockoutUntil));
+      lockoutSeconds = 30;
+    }
+    return { failedAttempts: nextAttempts, lockoutSeconds };
+  },
+  clearSavedPinLockout(): void {
+    localStorage.removeItem(KEYS.SAVED_PIN_ATTEMPTS);
+    localStorage.removeItem(KEYS.SAVED_PIN_LOCKOUT_UNTIL);
   },
 
   getIsSavedLocked(): boolean {

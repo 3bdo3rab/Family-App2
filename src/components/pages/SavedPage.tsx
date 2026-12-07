@@ -36,26 +36,6 @@ const savedTypeIcons: Record<SavedType, string> = {
   other: '✨'
 };
 
-const PIN_ATTEMPTS_KEY = 'familyNotebookSavedPinAttempts';
-const PIN_LOCKOUT_UNTIL_KEY = 'familyNotebookSavedPinLockoutUntil';
-
-function readStoredLockoutSeconds(): number {
-  const until = Number(localStorage.getItem(PIN_LOCKOUT_UNTIL_KEY) || 0);
-  if (!Number.isFinite(until) || until <= Date.now()) return 0;
-  return Math.ceil((until - Date.now()) / 1000);
-}
-
-function readStoredFailedAttempts(): number {
-  const until = Number(localStorage.getItem(PIN_LOCKOUT_UNTIL_KEY) || 0);
-  if (until > 0 && until <= Date.now()) {
-    localStorage.removeItem(PIN_LOCKOUT_UNTIL_KEY);
-    localStorage.removeItem(PIN_ATTEMPTS_KEY);
-    return 0;
-  }
-  const n = Number(localStorage.getItem(PIN_ATTEMPTS_KEY) || 0);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-}
-
 export const SavedPage: React.FC<SavedPageProps> = ({
   savedItems,
   members,
@@ -71,8 +51,12 @@ export const SavedPage: React.FC<SavedPageProps> = ({
   const [isLocked, setIsLocked] = useState<boolean>(() => Storage.getIsSavedLocked());
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState(false);
-  const [failedAttempts, setFailedAttempts] = useState<number>(() => readStoredFailedAttempts());
-  const [lockoutSeconds, setLockoutSeconds] = useState<number>(() => readStoredLockoutSeconds());
+  const [failedAttempts, setFailedAttempts] = useState<number>(() =>
+    Storage.getSavedPinFailedAttempts()
+  );
+  const [lockoutSeconds, setLockoutSeconds] = useState<number>(() =>
+    Storage.getSavedPinLockoutSeconds()
+  );
   const [showChangePin, setShowChangePin] = useState(false);
   const [newPinValue, setNewPinValue] = useState('');
 
@@ -85,10 +69,9 @@ export const SavedPage: React.FC<SavedPageProps> = ({
   useEffect(() => {
     if (lockoutSeconds <= 0) return;
     const timer = window.setTimeout(() => {
-      const remaining = readStoredLockoutSeconds();
+      const remaining = Storage.getSavedPinLockoutSeconds();
       if (remaining <= 0) {
-        localStorage.removeItem(PIN_LOCKOUT_UNTIL_KEY);
-        localStorage.removeItem(PIN_ATTEMPTS_KEY);
+        Storage.clearSavedPinLockout();
         setFailedAttempts(0);
         setLockoutSeconds(0);
       } else {
@@ -129,20 +112,16 @@ export const SavedPage: React.FC<SavedPageProps> = ({
         setIsLocked(false);
         Storage.setIsSavedLocked(false);
         setPinInput('');
-        localStorage.removeItem(PIN_ATTEMPTS_KEY);
-        localStorage.removeItem(PIN_LOCKOUT_UNTIL_KEY);
+        Storage.clearSavedPinLockout();
         setFailedAttempts(0);
         setLockoutSeconds(0);
         onShowToast('🔓 تم فتح المحفوظات بنجاح');
       } else {
-        const nextAttempts = failedAttempts + 1;
-        localStorage.setItem(PIN_ATTEMPTS_KEY, String(nextAttempts));
-        setFailedAttempts(nextAttempts);
+        const res = Storage.recordSavedPinFailedAttempt();
+        setFailedAttempts(res.failedAttempts);
         setPinError(true);
-        if (nextAttempts >= 5) {
-          const lockoutUntil = Date.now() + 30000;
-          localStorage.setItem(PIN_LOCKOUT_UNTIL_KEY, String(lockoutUntil));
-          setLockoutSeconds(30);
+        if (res.lockoutSeconds > 0) {
+          setLockoutSeconds(res.lockoutSeconds);
         }
         setTimeout(() => setPinInput(''), 500);
       }
