@@ -2630,7 +2630,7 @@ export default function App() {
       amount,
       category: kind === 'income' ? 'إضافة رصيد' : 'سحب رصيد',
       note: `${kind === 'income' ? 'إضافة رصيد إلى' : 'سحب رصيد من'} ${targetWallet.name}`,
-      date: now.toISOString().slice(0, 10),
+      date: getLocalISODate(now),
       time: now.toTimeString().slice(0, 5),
       walletId,
       payer: activeUser.name.split(' ')[0]
@@ -3184,7 +3184,7 @@ export default function App() {
         amount: itemTotal,
         category: mapShoppingCatToExpenseCat(target.category),
         note: `شراء من قائمة التسوق: ${target.name}${target.quantity ? ` (${target.quantity})` : ''}`,
-        date: now.toISOString().slice(0, 10),
+        date: getLocalISODate(now),
         time: now.toTimeString().slice(0, 5),
         walletId: wallets[0]?.id || 'wallet-monthly',
         payer: activeUser.name.split(' ')[0],
