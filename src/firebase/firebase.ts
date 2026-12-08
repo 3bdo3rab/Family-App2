@@ -46,6 +46,6 @@ async function testConnection() {
   }
 }
 
-if (import.meta.env.DEV) {
+if (import.meta.env?.DEV) {
   testConnection();
 }

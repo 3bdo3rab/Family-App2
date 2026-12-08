@@ -74,7 +74,8 @@ function clampString(val: string, maxLen: number, fallback = 'العائلة'): 
  */
 export function sanitizePayloadForFirestore(value: unknown): unknown {
   if (value === null || value === undefined) return null;
-  if (typeof value === 'boolean' || typeof value === 'number') {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') {
     return Number.isNaN(value) || !Number.isFinite(value) ? 0 : value;
   }
   if (typeof value === 'string') {
@@ -113,6 +114,92 @@ export function sanitizePayloadForFirestore(value: unknown): unknown {
     return result;
   }
   return null;
+}
+
+const DOMAIN_ARRAY_BOOLEAN_FIELDS: Partial<Record<FamilyDomainId, Record<string, readonly string[]>>> = {
+  shopping_kitchen: {
+    shopping: ['done', 'isDeleted']
+  },
+  finance: {
+    expenses: ['isRecurring']
+  },
+  family_home: {
+    members: ['hasAccount'],
+    users: ['isCurrent']
+  },
+  calendar_health: {
+    events: ['completed'],
+    vaccines: ['completed'],
+    wirds: ['done']
+  },
+  activity: {
+    notifications: ['read'],
+    chatMessages: ['isPinned']
+  }
+};
+
+function normalizeItemBooleans(item: unknown, fields: readonly string[]): unknown {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+  const src = item as Record<string, unknown>;
+  let changed = false;
+  for (const field of fields) {
+    if (src[field] === 0 || src[field] === 1) {
+      changed = true;
+      break;
+    }
+  }
+  if (!changed) return item;
+  const copy: Record<string, unknown> = { ...src };
+  for (const field of fields) {
+    if (copy[field] === 1) copy[field] = true;
+    else if (copy[field] === 0) copy[field] = false;
+  }
+  return copy;
+}
+
+/**
+ * Normalizes legacy 0/1 values back to false/true for known boolean fields
+ * when reading incoming domain snapshots from Firestore, leaving numeric fields untouched.
+ */
+export function normalizeIncomingDomainPayload(
+  domainId: FamilyDomainId,
+  payload: Record<string, unknown>
+): Record<string, unknown> {
+  if (!payload || typeof payload !== 'object') return payload;
+  const fieldMap = DOMAIN_ARRAY_BOOLEAN_FIELDS[domainId];
+  let next: Record<string, unknown> | null = null;
+
+  if (fieldMap) {
+    for (const [arrayKey, boolFields] of Object.entries(fieldMap)) {
+      const list = payload[arrayKey];
+      if (!Array.isArray(list)) continue;
+      const normalizedList = list.map((entry) => normalizeItemBooleans(entry, boolFields));
+      if (!next) next = { ...payload };
+      next[arrayKey] = normalizedList;
+    }
+  }
+
+  if (
+    domainId === 'shopping_kitchen' &&
+    payload.weeklyMealPlan &&
+    typeof payload.weeklyMealPlan === 'object' &&
+    !Array.isArray(payload.weeklyMealPlan)
+  ) {
+    const plan = payload.weeklyMealPlan as Record<string, unknown>;
+    const normalizedPlan: Record<string, unknown> = {};
+    let planChanged = false;
+    for (const [dayKey, entry] of Object.entries(plan)) {
+      const normalizedEntry = normalizeItemBooleans(entry, ['cooked']);
+      if (normalizedEntry !== entry) planChanged = true;
+      normalizedPlan[dayKey] = normalizedEntry;
+    }
+    if (planChanged) {
+      if (!next) next = { ...payload };
+      next.weeklyMealPlan = normalizedPlan;
+    }
+  }
+
+  return next ?? payload;
 }
 
 export function subscribeAuth(cb: (user: User | null) => void): Unsubscribe {
@@ -620,8 +707,11 @@ export async function pushFamilyDomain(
           Array.isArray((existingData.payload as Record<string, unknown>).shopping) &&
           Array.isArray(cleanPayload.shopping)
         ) {
-          const remoteShopping = (existingData.payload as Record<string, unknown>)
-            .shopping as ShoppingItem[];
+          const normalizedRemote = normalizeIncomingDomainPayload(
+            'shopping_kitchen',
+            existingData.payload as Record<string, unknown>
+          );
+          const remoteShopping = normalizedRemote.shopping as ShoppingItem[];
           const localShopping = cleanPayload.shopping as ShoppingItem[];
           payloadToWrite = {
             ...cleanPayload,

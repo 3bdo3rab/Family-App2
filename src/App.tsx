@@ -93,6 +93,7 @@ import {
   loadFamilyWorkspaceInfo,
   mergeShoppingLists,
   nextItemStamp,
+  normalizeIncomingDomainPayload,
   pushFamilyDomain,
   renameFamilyWorkspace,
   rotateFamilyInviteCode,
@@ -749,10 +750,19 @@ export default function App() {
         }
         try {
           const nextVer = (domainVersionsRef.current[item.domainId] || 1) + 1;
+          const queuedDoneCount =
+            item.domainId === 'shopping_kitchen' &&
+            item.payload &&
+            Array.isArray(item.payload.shopping)
+              ? (item.payload.shopping as ShoppingItem[]).filter((i) => !i?.isDeleted && i?.done).length
+              : 0;
           addSyncLog({
             type: 'info',
             domainId: item.domainId,
-            summary: `بدء رفع (v${nextVer})`
+            summary:
+              item.domainId === 'shopping_kitchen'
+                ? `بدء رفع (v${nextVer}، مشطوب بالصف: ${queuedDoneCount})`
+                : `بدء رفع (v${nextVer})`
           });
           let timeoutId: ReturnType<typeof setTimeout> | undefined;
           const timeoutPromise = new Promise<never>((_, reject) => {
@@ -869,12 +879,19 @@ export default function App() {
           : undefined;
 
       // Always persist to IndexedDB Outbox immediately (even when offline!)
+      const doneCount =
+        domainId === 'shopping_kitchen' && Array.isArray(payload.shopping)
+          ? (payload.shopping as ShoppingItem[]).filter((i) => !i?.isDeleted && i?.done).length
+          : 0;
       const enqueuePromise = enqueueSyncOperation(domainId, payload, deletedIds)
         .then(() => {
           addSyncLog({
             type: 'info',
             domainId,
-            summary: 'تم الإدراج في الصف'
+            summary:
+              domainId === 'shopping_kitchen'
+                ? `تم الإدراج في الصف (${options?.immediate ? 'فوري' : 'تلقائي'}، مشطوب: ${doneCount})`
+                : 'تم الإدراج في الصف'
           });
           return getPendingSyncCount();
         })
@@ -1003,7 +1020,8 @@ export default function App() {
 
     const applyRemoteDomain = (snap: RemoteDomainSnapshot) => {
       if (snap.hasPendingWrites) return;
-      const { domainId, payload, version, updatedBy } = snap;
+      const { domainId, payload: rawPayload, version, updatedBy } = snap;
+      const payload = normalizeIncomingDomainPayload(domainId, rawPayload);
       const isShoppingDomain = domainId === 'shopping_kitchen';
       const timerPending = !!syncTimersRef.current[domainId];
       const currentVer = domainVersionsRef.current[domainId] || 0;
@@ -1023,12 +1041,14 @@ export default function App() {
       const shoppingOnly = isShoppingDomain && (timerPending || ownEchoStale);
       if (isShoppingDomain) {
         const rawList = Array.isArray(payload.shopping) ? (payload.shopping as ShoppingItem[]) : [];
-        const activeCount = rawList.filter((i) => !i?.isDeleted).length;
+        const activeList = rawList.filter((i) => !i?.isDeleted);
+        const activeCount = activeList.length;
         const deletedCount = rawList.length - activeCount;
+        const remoteDoneCount = activeList.filter((i) => i?.done).length;
         addSyncLog({
           type: 'remote_snap',
           domainId,
-          summary: `لقطة تسوق واردة (${activeCount} نشط، ${deletedCount} محذوف، v${version}) — ${
+          summary: `لقطة تسوق واردة (${activeCount} نشط / ${remoteDoneCount} مشطوب، ${deletedCount} محذوف، v${version}) — ${
             shoppingOnly ? 'تم دمج التسوق فقط' : 'تم دمجها بالكامل'
           }`
         });
@@ -3221,6 +3241,11 @@ export default function App() {
     );
     setShopping(updated);
     Storage.setShopping(updated);
+    addSyncLog({
+      type: 'info',
+      domainId: 'shopping_kitchen',
+      summary: `شطب/إلغاء: ${target.name} -> ${nextDone ? 'تم الشراء' : 'غير مشطوب'}`
+    });
     scheduleDomainPush(
       'shopping_kitchen',
       { shopping: updated, recipes, weeklyMealPlan },
